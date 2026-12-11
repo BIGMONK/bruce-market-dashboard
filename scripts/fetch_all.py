@@ -375,6 +375,28 @@ if out["if"] is PREV.get("if") and out["if"]:
 
 # ---------- 5. USDCNH ----------
 def fetch_cnh():
+    # 主源：新浪外汇日 K（带历史，最稳）
+    try:
+        u = ("https://vip.stock.finance.sina.com.cn/forex/api/jsonp.php/"
+             "var%20_fx_susdcnh=/NewForexService.getDayKLine?symbol=fx_susdcnh")
+        t = sget(u, ref="https://finance.sina.com.cn")
+        body = t.split('("', 1)[1].split('")', 1)[0]
+        ser = []
+        for x in body.split("|"):
+            p = x.split(",")
+            if len(p) > 2 and p[0]:
+                try:
+                    ser.append({"d": p[0], "c": float(p[2])})
+                except Exception:
+                    pass
+        if len(ser) >= 2:
+            res = {"value": round(ser[-1]["c"], 4), "hist": ser[-30:]}
+            if len(ser) >= 21:
+                a, b = ser[-21]["c"], ser[-1]["c"]
+                res["chg20"] = round((b - a) / a * 100, 2)
+            return res
+    except Exception:
+        pass
     try:
         kl = jget("https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=133.USDCNH"
                   "&fields1=f1&fields2=f51,f53&klt=101&fqt=1&lmt=30&end=20500101")
@@ -387,7 +409,7 @@ def fetch_cnh():
         return res
     except Exception:
         pass
-    # 备用：新浪外汇（东财 push2his 对云机房 IP 常断连）
+    # 备用：新浪外汇实时
     t = sget("https://hq.sinajs.cn/list=fx_susdcnh")
     seg = t.split('"')[1].split(",")
     return {"value": round(float(seg[8]), 4)}
@@ -399,7 +421,12 @@ if out["usdcnh"] is PREV.get("usdcnh") and out["usdcnh"]:
 
 
 def merge_cnh_history():
-    """USDCNH 20 日变化用 history 目录自建序列，摆脱对单一 K 线接口的依赖"""
+    """USDCNH 20 日变化用 history 目录自建序列；接口已给足历史时直接用"""
+    cur = out.get("usdcnh") or {}
+    if len(cur.get("hist") or []) >= 21:
+        cur["hist"] = cur["hist"][-30:]
+        out["usdcnh"] = cur
+        return
     vals = []
     for f in sorted(glob.glob(os.path.join(HIST, "*.json"))):
         try:

@@ -245,6 +245,61 @@ def fill_pcr():
     print("  写入 PCR %d / %d" % (n, len(dates)))
 
 
+def cnh_map():
+    """新浪外汇日 K：date -> 收盘"""
+    u = ("https://vip.stock.finance.sina.com.cn/forex/api/jsonp.php/"
+         "var%20_fx_susdcnh=/NewForexService.getDayKLine?symbol=fx_susdcnh")
+    t = get(u, ref="https://finance.sina.com.cn", enc="gbk")
+    body = t.split('("', 1)[1].split('")', 1)[0]
+    out = {}
+    for x in body.split("|"):
+        p = x.split(",")
+        if len(p) > 2 and p[0]:
+            try:
+                out[p[0]] = float(p[2])
+            except Exception:
+                pass
+    return out
+
+
+def fill_fx():
+    """给已有历史文件补 USDCNH 与 20 日变化"""
+    import bisect
+    m = cnh_map()
+    keys = sorted(m)
+    if not keys:
+        print("  汇率历史取不到")
+        return
+    print("  汇率 %d 条 %s~%s" % (len(keys), keys[0], keys[-1]))
+    files = sorted(glob.glob(os.path.join(HIST, "*.json")))
+    dates = [os.path.basename(f)[:-5] for f in files
+             if len(os.path.basename(f)) == len("2000-01-01.json")]
+    n = 0
+    for ds in dates:
+        i = bisect.bisect_right(keys, ds) - 1
+        if i < 0:
+            continue
+        val = round(m[keys[i]], 4)
+        rec = {"value": val, "date": keys[i]}
+        if i >= 20:
+            prev = m[keys[i - 20]]
+            rec["chg20"] = round((val - prev) / prev * 100, 2)
+        f = os.path.join(HIST, ds + ".json")
+        try:
+            with open(f, encoding="utf-8") as fh:
+                obj = json.load(fh)
+        except Exception:
+            continue
+        obj["usdcnh"] = rec
+        lo = max(0, i - 19)
+        obj.setdefault("spark", {})
+        obj["spark"]["cnh"] = [round(m[k], 4) for k in keys[lo:i + 1]]
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump(obj, fh, ensure_ascii=False, separators=(",", ":"))
+        n += 1
+    print("  写入汇率 %d / %d" % (n, len(dates)))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=250)
@@ -253,11 +308,17 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="调试用：只抓前 N 只股票")
     ap.add_argument("--pcr-only", action="store_true",
                     help="只给已有历史文件补期权 PCR，不重跑宽度")
+    ap.add_argument("--fx-only", action="store_true",
+                    help="只给已有历史文件补 USDCNH，不重跑宽度")
     args = ap.parse_args()
 
     if args.pcr_only:
         print("[pcr] 给已有历史文件补中金所股指期权 PCR ...")
         fill_pcr()
+        return
+    if args.fx_only:
+        print("[fx] 给已有历史文件补 USDCNH ...")
+        fill_fx()
         return
     need = args.days + 40          # 多拉 40 天，保证量比/20日窗口有前值
 

@@ -136,7 +136,7 @@ select option{background:#141c28;color:#dce6f5}
 .pline{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dotted rgba(30,41,57,.7);font-size:11.5px;color:var(--dim2);grid-column:1/-1;flex-wrap:wrap}
 .pline .pv{color:#c9d7e9;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pline .pv span{margin-left:4px}
-.row svg.spark{grid-column:1/-1}
+.row .spk{grid-column:1/-1}
 .tag{font-size:10.5px;padding:2px 7px;border-radius:6px;font-weight:600;white-space:nowrap}
 .tag.b{color:var(--red);background:rgba(255,77,94,.13)}
 .tag.s{color:var(--green);background:rgba(37,201,124,.13)}
@@ -150,7 +150,13 @@ select option{background:#141c28;color:#dce6f5}
 .inp input:focus{border-color:var(--blue)}
 .inp.twoin input{width:66px}
 .inp .u{font-size:11px;color:var(--dim2)}
-.spark{margin-top:8px;opacity:.9}
+.spk{margin-top:8px;grid-column:1/-1}
+.spk-box{display:flex;gap:7px;align-items:stretch}
+.spk-ylab{display:flex;flex-direction:column;justify-content:space-between;font-size:9.5px;line-height:1;
+  color:#7f92a8;font-variant-numeric:tabular-nums;text-align:right;padding:1px 0 2px;min-width:34px}
+.spk svg.spark{flex:1;height:54px;opacity:.92;overflow:visible}
+.spk-xlab{display:flex;justify-content:space-between;font-size:9.5px;color:#6c7d92;margin-top:3px;
+  font-variant-numeric:tabular-nums}
 .lfoot{padding:10px 16px 14px;border-top:1px solid var(--line);font-size:11px;color:var(--dim2);margin-top:auto}
 /* ===== rules ===== */
 .rules{margin-top:26px;display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
@@ -291,7 +297,7 @@ select option{background:#141c28;color:#dce6f5}
 <script>
 /* ============ 1. 快照数据（构建时抓取） ============ */
 const SNAPSHOT = {
- "ts": "2026-12-11 19:19:07",
+ "ts": "2026-12-11 19:47:58",
  "indices": [
   {
    "code": "000001",
@@ -354,7 +360,7 @@ const SNAPSHOT = {
    "pct": -1.58,
    "amt": 106.3,
    "ma20amt": null,
-   "liangbi": 0.83
+   "liangbi": null
   }
  ],
  "tradeDate": "2026-12-11",
@@ -382,11 +388,12 @@ const SNAPSHOT = {
   "basisPct": -0.209
  },
  "usdcnh": {
-  "value": 6.6819
+  "value": 6.6697,
+  "chg20": 0.08
  },
  "bond": {
   "level": 233.47,
-  "chg20": 0.531
+  "chg20": 0.53
  },
  "hs300pe": 13.39,
  "gc007": {
@@ -419,52 +426,70 @@ const SNAPSHOT = {
  "erp": 5.951,
  "spark": {
   "hs300": [
-   3979.804,
-   3976.463,
-   3983.767,
+   3979.8,
+   3976.46,
+   3983.77,
    3984.84,
-   3954.565,
-   3958.294,
-   3963.823,
-   3898.236,
-   3900.548,
-   4063.064,
-   4114.317,
-   4082.268,
-   4076.092,
-   4059.932,
-   4005.791,
+   3954.57,
+   3958.29,
+   3963.82,
+   3898.24,
+   3900.55,
+   4063.06,
+   4114.32,
+   4082.27,
+   4076.09,
+   4059.93,
+   4005.79,
    3994.11,
-   4013.843,
-   3995.848,
-   4016.948,
-   3989.751
+   4013.84,
+   3995.85,
+   4016.95,
+   3989.75
   ],
   "bond": [
-   231.971,
-   232.187,
-   232.296,
-   232.447,
-   232.455,
-   232.441,
-   232.502,
-   232.304,
-   232.207,
-   232.071,
-   232.365,
-   232.519,
-   232.582,
-   232.701,
+   231.97,
+   232.19,
+   232.3,
+   232.45,
+   232.46,
+   232.44,
+   232.5,
+   232.3,
+   232.21,
+   232.07,
+   232.37,
+   232.52,
+   232.58,
+   232.7,
    232.64,
-   232.916,
-   233.035,
-   233.086,
-   233.291,
+   232.92,
+   233.03,
+   233.09,
+   233.29,
    233.47
   ],
   "cnh": [
-   6.6808,
-   6.6819
+   6.6664,
+   6.6623,
+   6.6624,
+   6.6636,
+   6.6639,
+   6.6684,
+   6.6633,
+   6.6591,
+   6.658,
+   6.658,
+   6.6529,
+   6.6506,
+   6.65,
+   6.657,
+   6.6561,
+   6.6585,
+   6.6625,
+   6.665,
+   6.6726,
+   6.6697
   ]
  },
  "stale": []
@@ -503,12 +528,22 @@ function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove('on'), 2200);
 }
-function spark(arr, color){
+function spark(arr, color, opt){
   if(!arr || arr.length<2) return '';
+  opt = opt || {};
   const w=100,h=26,min=Math.min(...arr),max=Math.max(...arr),sp=(max-min)||1;
-  const pts=arr.map((v,i)=>`${(i/(arr.length-1)*w).toFixed(2)},${(h-(v-min)/sp*h*0.82-2).toFixed(2)}`).join(' ');
-  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" width="100%" height="26">
-    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  const Y=v=>h-(v-min)/sp*h*0.82-2;
+  const pts=arr.map((v,i)=>`${(i/(arr.length-1)*w).toFixed(2)},${Y(v).toFixed(2)}`).join(' ');
+  const f=opt.fmt||(v=>v.toFixed(2));
+  const grid=[max,(max+min)/2,min].map(v=>
+    `<line x1="0" y1="${Y(v).toFixed(2)}" x2="${w}" y2="${Y(v).toFixed(2)}" stroke="rgba(148,170,196,.16)" stroke-width="0.5" vector-effect="non-scaling-stroke"/>`).join('');
+  const fromTxt = opt.from || ((arr.length-1)+' 个交易日前');
+  const toTxt = opt.to || '';
+  return `<div class="spk"><div class="spk-box">
+    <div class="spk-ylab"><span>${f(max)}</span><span>${f((max+min)/2)}</span><span>${f(min)}</span></div>
+    <svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${grid}
+      <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>
+  </div><div class="spk-xlab"><span>${fromTxt}</span><span>${toTxt}</span></div></div>`;
 }
 
 /* ============ 4. 打分逻辑 ============ */
@@ -673,7 +708,7 @@ function renderEnv(R){
       ${pline('股债收益差 ERP（1/PE − 10Y）', state.snap.erp===null||state.snap.erp===undefined?'待录':num(state.snap.erp,2)+'%', g1d[0])}
       ${pline('沪深300 PE 分位', state.snap.pePct===null||state.snap.pePct===undefined?('样本 '+(state.snap.peSamples||0)+'/60 天'):num(state.snap.pePct,0)+'%', g1d[1])}
       ${pline('10Y国债方向（国债指数20日）', pctTxt(state.snap.bond?state.snap.bond.chg20:0), g1d[2])}
-      ${spark(state.snap.spark.bond,'#4c8dff')}
+      ${spark(state.snap.spark.bond,'#4c8dff',{fmt:v=>v.toFixed(2),to:state.snap.tradeDate||''})}
       <div class="note">ERP＝沪深300盈利收益率（1/PE）减 10Y 国债收益率，越大说明股票相对债券越便宜：≥5% 偏多、≤3.5% 偏空（经验阈值）。当前 PE ${state.snap.hs300pe||'—'} 倍、10Y 国债 ${yv.cn10y==null?'—':yv.cn10y+'%'}。PE 分位随仓库里每天积累的样本自动生成，满 60 个交易日才显示。</div></div>` +
 
     `<div class="row"><div class="lb">B 组 · 银行间资金 ${gtag(g2)}</div><div class="val"></div>
@@ -684,7 +719,7 @@ function renderEnv(R){
     `<div class="row"><div class="lb">C 组 · 汇率与利差 ${gtag(g3)}</div><div class="val"></div>
       ${pline('中美国债利差（自动）', g3.parts[0].v, g3.parts[0].d)}
       ${pline('USDCNH 20日', (state.snap.usdcnh&&typeof state.snap.usdcnh.chg20==='number')?pctTxt(state.snap.usdcnh.chg20):'—', g3.parts[1].d)}
-      ${spark(state.snap.spark.cnh,'#a78bfa')}
+      ${spark(state.snap.spark.cnh,'#a78bfa',{fmt:v=>v.toFixed(4),to:state.snap.tradeDate||''})}
       <div class="note">中国 10Y ${yv.cn10y==null?'—':yv.cn10y+'%'}　美国 10Y ${yv.us10y==null?'—':yv.us10y+'%'}（东财数据中心，${yv.date||'—'}）。倒挂越深，套利资金越有动力外流，央行降息越束手束脚。人民币当前 ${state.snap.usdcnh?num(state.snap.usdcnh.value,4):'—'}。</div></div>`;
 
   $('#envBadge').outerHTML = badge(R.env.state, `环境·${R.env.txt}（${R.env.known}/3组）`).replace('class="badge','id="envBadge" class="badge');
