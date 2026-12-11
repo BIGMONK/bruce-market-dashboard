@@ -197,7 +197,7 @@ select option{background:#141c28;color:#dce6f5}
       <select id="dateSel" title="选择交易日"><option value="">最新</option></select>
       <button id="btnRefresh">刷新行情</button>
       <button id="btnBreadth">重算宽度</button>
-      <button id="btnReset" class="ghost">清空手填</button>
+      <button id="btnReset" class="ghost">重置参数</button>
     </div>
   </div>
 </header>
@@ -281,7 +281,7 @@ select option{background:#141c28;color:#dce6f5}
       </table>
       <div class="warn-box">
         “连续 2 天”靠本机日志判断：当天条件满足先记 1/2，次日收盘再看一次仍满足才确认。<br>
-        未录入的手填指标按“弃权”处理，不会替你猜。
+        指标全部由每日收盘后的抓取自动写入；某个接口失败时该项显示“待补”，按“弃权”处理，不会替你猜。
       </div>
     </div>
   </section>
@@ -530,7 +530,6 @@ function load(){
     const raw = localStorage.getItem(LS);
     if(!raw) return;
     const d = JSON.parse(raw);
-    if(d.manual) Object.assign(state.manual, d.manual);
     if(typeof d.policy === 'number') state.policy = d.policy;
     if(d.log) state.log = d.log;
   }catch(e){}
@@ -724,8 +723,7 @@ function renderEnv(R){
   const [g1,g2,g3] = R.env.groups;
   const pline=(t,v,d)=>`<div class="pline"><span>${t}</span><span class="pv">${v}${d!==0?' '+dirTag(d):''}</span></div>`;
   const gtag=x=>x.dir===null?'<span class="tag x">待补</span>':(x.dir>0?'<span class="tag b">松</span>':(x.dir<0?'<span class="tag s">紧</span>':'<span class="tag n">平</span>'));
-  const polIn = `<div class="inp" style="grid-column:1/-1;margin:2px 0 4px">
-      <input id="inPolicy" type="number" step="0.05" placeholder="1.40" value="${state.policy}"><span class="u">%</span></div>`;
+  const polIn = pline('政策利率（7天 OMO）', state.policy.toFixed(2)+'%', 0);
   const yv = state.snap.yields || {};
   const g1d = g1.parts.map(p=>p.d);
 
@@ -741,7 +739,7 @@ function renderEnv(R){
       ${pline('7天资金价格（GC007 代理）', state.snap.gc007?num(state.snap.gc007.value,2)+'%':'—', g2.dir===null?0:g2.dir)}
       ${polIn}
       ${spark(state.snap.spark.gc,'#35d0c4',{fmt:v=>v.toFixed(2),to:state.snap.tradeDate||'',ref:state.policy})}
-      <div class="note">绿色为 GC007 近 20 个交易日走势，橙色虚线是政策利率（7 天 OMO，可在上面改）。拿它跟政策利率比：长期趴在上方＝银行体系缺钱、资金面偏紧，贴着或掉到下方＝相对宽松。原口径为 DR007（中国货币网每日公布）。</div></div>` +
+      <div class="note">绿色为 GC007 近 20 个交易日走势，橙色虚线是政策利率（7 天 OMO，当前 ${state.policy.toFixed(2)}%）。拿它跟政策利率比：长期趴在上方＝银行体系缺钱、资金面偏紧，贴着或掉到下方＝相对宽松。原口径为 DR007（中国货币网每日公布）。</div></div>` +
 
     `<div class="row"><div class="lb">C 组 · 汇率与利差 ${gtag(g3)}</div><div class="val"></div>
       ${pline('中美国债利差（自动）', g3.parts[0].v, g3.parts[0].d)}
@@ -770,12 +768,12 @@ function renderVol(R){
   const pc = state.snap.pcr;
   const pcPrev = state.prevSnap && state.prevSnap.pcr ? state.prevSnap.pcr.vol
                : (state.snap.pcrPrev ? state.snap.pcrPrev.vol : null);
-  const pcRate = (pc && typeof pc.vol==='number' && typeof pcPrev==='number' && pcPrev>0)
-    ? (pc.vol-pcPrev)/pcPrev*100 : null;
-  const pcrIn = `<div class="row"><div class="lb">期权 PCR <em>${pc?'自动':'手填'}</em></div>
-    <div class="val inp twoin"><input id="inPcr" type="number" step="0.01" placeholder="${pc?pc.vol:'今日'}" value="${state.manual.pcr===null?'':state.manual.pcr}">
-    <input id="inPcrPrev" type="number" step="0.01" placeholder="${typeof pcPrev==='number'?pcPrev.toFixed(2):'昨值'}" value="${state.manual.pcrPrev===null?'':state.manual.pcrPrev}"></div>
-    <div class="note">自动取中金所股指期权（HO/IO/MO）认沽/认购成交量比${pc?'，当日 '+pc.vol+'（'+pc.date+'）'+(pcRate!==null?'，较上一交易日 '+(pcRate>0?'+':'')+pcRate.toFixed(1)+'%':''):''}。想用手工值就直接填，留空即用自动值。</div></div>`;
+  const pcLive = (state.manual.pcr!==null) ? state.manual.pcr : ((pc && typeof pc.vol==='number') ? pc.vol : null);
+  const pcRate = (pcLive!==null && typeof pcPrev==='number' && pcPrev>0)
+    ? (pcLive-pcPrev)/pcPrev*100 : null;
+  const pcrIn = `<div class="row"><div class="lb">期权 PCR <em>自动</em></div>
+    <div class="val" style="font-size:13px">${pcLive===null?'<span class="tag x">待补</span>':num(pcLive,3)+(pcRate!==null?` <span style="color:var(--dim2);font-size:11px">较昨 ${(pcRate>0?'+':'')+pcRate.toFixed(1)}%</span>`:'')}</div>
+    <div class="note">中金所股指期权（HO/IO/MO）认沽/认购成交量比，随每日抓取自动更新${pc?'；当日 '+pc.vol+'（'+pc.date+'）':''}。读数越高说明买保护的人越多，市场越谨慎。</div></div>`;
   $('#volRows').innerHTML = R.vol.votes.map(v=>`
     <div class="row"><div class="lb">${v.k}</div>
       <div class="val">${v.v===1?'<span class="tag b">多</span>':(v.v===-1?'<span class="tag s">空</span>':'<span class="tag x">弃权/中</span>')}</div>
@@ -874,22 +872,12 @@ function render(){
 }
 
 function bindInputs(){
-  const bind=(sel,key,cast)=>{
-    const el=$(sel); if(!el) return;
-    el.addEventListener('change',()=>{
-      const v = el.value.trim()==='' ? null : cast(el.value);
-      state.manual[key] = (v===null || Number.isNaN(v)) ? null : v;
-      save(); render();
-    });
-  };
-  bind('#inPcr','pcr',Number);
-  bind('#inPcrPrev','pcrPrev',Number);
-  const pol=$('#inPolicy');
-  if(pol) pol.addEventListener('change',()=>{
-    const v=parseFloat(pol.value);
-    if(!Number.isNaN(v) && v>0 && v<10){ state.policy=v; save(); render(); }
-    else { pol.value=state.policy; toast('政策利率需在 0–10 之间'); }
-  });
+  /* 页面已无手填框；保留 URL 参数作为应急覆盖：?policy=1.45 / ?pcr=0.95 / ?pcrp=0.90 */
+  const q = new URLSearchParams(location.search);
+  const pn = k => { const v = parseFloat(q.get(k)); return (!Number.isNaN(v) && v>0 && v<10) ? v : null; };
+  if(pn('policy')!==null && pn('policy')!==state.policy) state.policy = pn('policy');
+  const pv = pn('pcr'), pp = pn('pcrp');
+  if(pv!==null && state.manual.pcr!==pv){ state.manual.pcr = pv; state.manual.pcrPrev = pp; }
 }
 
 /* ============ 6. 实时刷新（JSONP，本地文件与线上都能用） ============ */
@@ -1109,7 +1097,9 @@ $('#btnRefresh').addEventListener('click', refreshLive);
 $('#btnBreadth').addEventListener('click', recalcBreadth);
 $('#btnReset').addEventListener('click', ()=>{
   state.manual={pePct:null,spread:null,pcr:null,pcrPrev:null};
-  state.policy=1.40; save(); render(); toast('手填项已清空');
+  state.policy=1.40;
+  try{ localStorage.setItem(LS, JSON.stringify({manual:state.manual, policy:state.policy, log:state.log})); }catch(e){}
+  render(); toast('参数已重置为默认');
 });
 setInterval(()=>{
   const a=document.activeElement;
