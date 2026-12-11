@@ -523,6 +523,7 @@ const state = {
   snap: JSON.parse(JSON.stringify(SNAPSHOT)),
   manual: { pePct: null, spread: null, pcr: null, pcrPrev: null },
   policy: null,      // 覆盖值；null = 按交易日取下面分段表里的政策利率
+  pcrMode: 'oi',     // 期权 PCR 主口径：oi=持仓量（默认），vol=成交量
   log: {}
 };
 /* 7 天逆回购（政策利率）历史分段：跨年比较必须先换基准，否则结论会反 */
@@ -699,7 +700,7 @@ function compute(){
     note:'短线的赚钱效应与恐慌度，极端值只看方向不看绝对值。'});
   // 6 PCR（量 / 仓 双口径）
   let pcrD=0;
-  if(pcrOiNow!==null && pcrOiChg!==null){
+  if(state.pcrMode!=='vol' && pcrOiNow!==null && pcrOiChg!==null){
     pcrD = pcrOiChg<-3?1:(pcrOiChg>3?-1:0);           // 仓口径变化 ≥3% 才算数
   } else if(pcrNow!==null && pcrPrevV!==null && pcrPrevV>0){
     const ch=(pcrNow-pcrPrevV)/pcrPrevV;
@@ -720,7 +721,7 @@ function compute(){
   const liangbi = s.indices[1] ? s.indices[1].liangbi : null;
   const v2 = liangbi===null?0:(liangbi>=1.0?1:(liangbi<=0.85?-1:0));
   let v3=0;
-  if(pcrOiNow!==null && pcrOiChg!==null){
+  if(state.pcrMode!=='vol' && pcrOiNow!==null && pcrOiChg!==null){
     v3 = pcrOiChg<-3?1:(pcrOiChg>3?-1:0);              // 仓口径：±3% 才算变化
   } else if(pcrNow!==null && pcrPrevV!==null && pcrPrevV>0){
     const ch=(pcrNow-pcrPrevV)/pcrPrevV;
@@ -728,7 +729,7 @@ function compute(){
   }
   const votes=[{k:'① 宽度（涨家占比＋TRIN）',v:v1,na:extreme},
                {k:'② 量比（沪深300/20日均额）',v:v2},
-               {k:'③ 期权 PCR 变化（仓口径）',v:v3,na:(pcrOiNow!==null && pcrOiChg===null)}];
+               {k:'③ 期权 PCR 变化（'+(state.pcrMode==='vol'?'量':'仓')+'口径）',v:v3,na:(state.pcrMode!=='vol' && pcrOiNow!==null && pcrOiChg===null)}];
   const upV = votes.filter(x=>x.v===1).length, dnV = votes.filter(x=>x.v===-1).length;
   const avail = votes.filter(x=>x.v!==0 || (x.k.startsWith('③') && pcrNow!==null));
   let volState, volTxt;
@@ -932,6 +933,7 @@ function bindInputs(){
   const q = new URLSearchParams(location.search);
   const pn = k => { const v = parseFloat(q.get(k)); return (!Number.isNaN(v) && v>0 && v<10) ? v : null; };
   if(pn('policy')!==null && pn('policy')!==state.policy) state.policy = pn('policy');
+  if(q.get('pcrmode')==='vol') state.pcrMode = 'vol';
   const pv = pn('pcr'), pp = pn('pcrp');
   if(pv!==null && state.manual.pcr!==pv){ state.manual.pcr = pv; state.manual.pcrPrev = pp; }
 }
