@@ -169,13 +169,96 @@ def load_yields(n=600):
     return cn, us
 
 
+def xget(url, timeout=15):
+    h = dict(HDR)
+    h["Referer"] = "http://www.cffex.com.cn/"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=h),
+                                timeout=timeout, context=CTX) as r:
+        return r.read().decode("utf-8", "ignore")
+
+
+def pcr_of(ds):
+    """中金所股指期权（HO/IO/MO）认沽/认购成交量比"""
+    import re
+    y, m, d = ds.split("-")
+    u = "http://www.cffex.com.cn/sj/hqsj/rtj/%s%s/%s/index.xml" % (y, m, d)
+    try:
+        t = xget(u)
+    except Exception:
+        return None
+    if "<dailydata" not in t:
+        return None
+    ids = re.findall(r"<instrumentid>([^<]+)</instrumentid>", t)
+    vols = re.findall(r"<volume>([^<]+)</volume>", t)
+    ois = re.findall(r"<openinterest>([^<]+)</openinterest>", t)
+    if not ids or len(ids) != len(vols) or len(ids) != len(ois):
+        return None
+    cv = pv = co = po = 0.0
+    for i, v, o in zip(ids, vols, ois):
+        if not i.split("-")[0].startswith(("HO", "IO", "MO")):
+            continue
+        try:
+            v = float(v)
+            o = float(o)
+        except Exception:
+            continue
+        if "-C-" in i:
+            cv += v
+            co += o
+        elif "-P-" in i:
+            pv += v
+            po += o
+    if cv <= 0:
+        return None
+    return {"date": ds, "vol": round(pv / cv, 3),
+            "oi": round(po / co, 3) if co else None,
+            "callVol": int(cv), "putVol": int(pv)}
+
+
+def fill_pcr():
+    """只给已有历史文件补 pcr 字段，不动其它数据"""
+    files = sorted(glob.glob(os.path.join(HIST, "*.json")))
+    dates = [os.path.basename(f)[:-5] for f in files
+             if len(os.path.basename(f)) == len("2000-01-01.json")]
+    print("  待补 %d 个交易日" % len(dates))
+    got = {}
+    done = 0
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for ds, r in zip(dates, ex.map(pcr_of, dates)):
+            done += 1
+            if r:
+                got[ds] = r
+            if done % 100 == 0:
+                print("    %d/%d 已取到 %d" % (done, len(dates), len(got)))
+    n = 0
+    for ds, r in got.items():
+        f = os.path.join(HIST, ds + ".json")
+        try:
+            with open(f, encoding="utf-8") as fh:
+                rec = json.load(fh)
+        except Exception:
+            continue
+        rec["pcr"] = r
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump(rec, fh, ensure_ascii=False, separators=(",", ":"))
+        n += 1
+    print("  写入 PCR %d / %d" % (n, len(dates)))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=250)
     ap.add_argument("--overwrite", action="store_true")
     ap.add_argument("--workers", type=int, default=10)
     ap.add_argument("--limit", type=int, default=0, help="调试用：只抓前 N 只股票")
+    ap.add_argument("--pcr-only", action="store_true",
+                    help="只给已有历史文件补期权 PCR，不重跑宽度")
     args = ap.parse_args()
+
+    if args.pcr_only:
+        print("[pcr] 给已有历史文件补中金所股指期权 PCR ...")
+        fill_pcr()
+        return
     need = args.days + 40          # 多拉 40 天，保证量比/20日窗口有前值
 
     t0 = time.time()
@@ -265,6 +348,16 @@ def main():
 
     print("[4/4] 写历史快照 ...")
 
+    pcr_map = {}
+    try:
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            for ds, r in zip(trade_dates, ex.map(pcr_of, trade_dates)):
+                if r:
+                    pcr_map[ds] = r
+        print("   期权 PCR %d/%d 天" % (len(pcr_map), len(trade_dates)))
+    except Exception as e:
+        print("   ! PCR 取回失败：%s" % e, file=sys.stderr)
+
     def pct_of(kl, i):
         if i <= 0:
             return 0.0
@@ -353,6 +446,7 @@ def main():
             "erp": None,
             "gc007": None,
             "yields": ys,
+            "pcr": pcr_map.get(d),
             "spark": spark,
             "stale": ["backfill"],
         }

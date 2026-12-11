@@ -282,7 +282,7 @@ select option{background:#141c28;color:#dce6f5}
 
   <div class="foot">
     数据由 GitHub Actions 每个交易日收盘后自动抓取并写入 <b>data/latest.json</b>：腾讯财经（指数实时与日K、沪深300市盈率）· 东方财富（全A逐股涨跌与成交额、国债指数、USDCNH、中美国债收益率）· 新浪财经（IF 主连、GC007）。<br>
-    本页是按公开内容复刻的研究工具，指标口径与原博主并不完全一致（TRIN 用当日全A涨跌额重算、DR007 用交易所 GC007 代理、10Y 国债方向用国债指数 20 日代理、ERP 阈值与期权 PCR 为自定义），<b>不构成任何投资建议</b>。
+    本页是按公开内容复刻的研究工具，指标口径与原博主并不完全一致（TRIN 用当日全A涨跌额重算、DR007 用交易所 GC007 代理、10Y 国债方向用国债指数 20 日代理、ERP 阈值与期权 PCR 口径（中金所股指期权成交量比）为自定义），<b>不构成任何投资建议</b>。
   </div>
 </div>
 
@@ -370,6 +370,14 @@ function compute(){
   const pe = (typeof s.pePct === 'number') ? s.pePct : m.pePct;
   const erp = (typeof s.erp === 'number') ? s.erp : null;
 
+  /* 期权 PCR：自动取中金所股指期权，手填可覆盖 */
+  const apAuto = (s.pcr && typeof s.pcr.vol === 'number') ? s.pcr.vol : null;
+  const apPrevAuto = (state.prevSnap && state.prevSnap.pcr && typeof state.prevSnap.pcr.vol === 'number')
+    ? state.prevSnap.pcr.vol
+    : ((s.pcrPrev && typeof s.pcrPrev.vol === 'number') ? s.pcrPrev.vol : null);
+  const pcrNow = (m.pcr !== null) ? m.pcr : apAuto;
+  const pcrPrevV = (m.pcrPrev !== null) ? m.pcrPrev : apPrevAuto;
+
   /* ---- 环境层：三组 ---- */
   const bondDown = s.bond ? s.bond.chg20 : 0;               // >0 表示国债指数涨、利率下行
   const peDir = pe===null?0:(pe<40?1:(pe>70?-1:0));
@@ -433,15 +441,15 @@ function compute(){
     note:'短线的赚钱效应与恐慌度，极端值只看方向不看绝对值。'});
   // 6 PCR
   let pcrD=0;
-  if(m.pcr!==null){
-    if(m.pcrPrev!==null && m.pcrPrev>0){
-      const ch=(m.pcr-m.pcrPrev)/m.pcrPrev;
+  if(pcrNow!==null){
+    if(pcrPrevV!==null && pcrPrevV>0){
+      const ch=(pcrNow-pcrPrevV)/pcrPrevV;
       pcrD = ch<-0.1?1:(ch>0.1?-1:0);
     } else { pcrD = 0; }
   }
-  rows.push({k:'期权 PCR', v: m.pcr===null?'—':num(m.pcr,2),
-    d: pcrD, na: m.pcr===null,
-    note:'Put/Call 成交或持仓比。单看绝对值会误判（买 Put 也可能只是对冲），要结合历史标准差与偏度。'});
+  rows.push({k:'期权 PCR', v: pcrNow===null?'—':num(pcrNow,2),
+    d: pcrD, na: pcrNow===null,
+    note:'中金所股指期权（HO/IO/MO）认沽/认购成交量比，每日自动抓取。单看绝对值会误判（买 Put 也可能只是对冲），主要看两日间的变化。' });
   const bearN = rows.filter(r=>r.d<0).length, bullN = rows.filter(r=>r.d>0).length;
   let strState, strTxt;
   if(bearN>=3){ strState='bear'; strTxt='偏空'; }
@@ -453,13 +461,13 @@ function compute(){
   const liangbi = s.indices[1] ? s.indices[1].liangbi : null;
   const v2 = liangbi===null?0:(liangbi>=1.0?1:(liangbi<=0.85?-1:0));
   let v3=0;
-  if(m.pcr!==null && m.pcrPrev!==null && m.pcrPrev>0){
-    const ch=(m.pcr-m.pcrPrev)/m.pcrPrev;
+  if(pcrNow!==null && pcrPrevV!==null && pcrPrevV>0){
+    const ch=(pcrNow-pcrPrevV)/pcrPrevV;
     v3 = ch<-0.05?1:(ch>0.05?-1:0);
   }
   const votes=[{k:'① 宽度（涨家占比＋TRIN）',v:v1},{k:'② 量比（沪深300/20日均额）',v:v2},{k:'③ 期权 PCR 变化',v:v3}];
   const upV = votes.filter(x=>x.v===1).length, dnV = votes.filter(x=>x.v===-1).length;
-  const avail = votes.filter(x=>x.v!==0 || (x.k.startsWith('③') && m.pcr!==null));
+  const avail = votes.filter(x=>x.v!==0 || (x.k.startsWith('③') && pcrNow!==null));
   let volState, volTxt;
   if(dnV>=2){ volState='bear'; volTxt='看空'; }
   else if(upV>=2 && dnV===0){ volState='bull'; volTxt='看多'; }
@@ -542,10 +550,15 @@ function renderStr(R){
 }
 
 function renderVol(R){
-  const pcrIn = `<div class="row"><div class="lb">期权 PCR <em>手填</em></div>
-    <div class="val inp twoin"><input id="inPcr" type="number" step="0.01" placeholder="今日" value="${state.manual.pcr===null?'':state.manual.pcr}">
-    <input id="inPcrPrev" type="number" step="0.01" placeholder="昨值" value="${state.manual.pcrPrev===null?'':state.manual.pcrPrev}"></div>
-    <div class="note">填“今日/昨日”两个值即可判断 PCR 抬升（避险升温）还是回落（情绪修复）。留空则该票弃权。</div></div>`;
+  const pc = state.snap.pcr;
+  const pcPrev = state.prevSnap && state.prevSnap.pcr ? state.prevSnap.pcr.vol
+               : (state.snap.pcrPrev ? state.snap.pcrPrev.vol : null);
+  const pcRate = (pc && typeof pc.vol==='number' && typeof pcPrev==='number' && pcPrev>0)
+    ? (pc.vol-pcPrev)/pcPrev*100 : null;
+  const pcrIn = `<div class="row"><div class="lb">期权 PCR <em>${pc?'自动':'手填'}</em></div>
+    <div class="val inp twoin"><input id="inPcr" type="number" step="0.01" placeholder="${pc?pc.vol:'今日'}" value="${state.manual.pcr===null?'':state.manual.pcr}">
+    <input id="inPcrPrev" type="number" step="0.01" placeholder="${typeof pcPrev==='number'?pcPrev.toFixed(2):'昨值'}" value="${state.manual.pcrPrev===null?'':state.manual.pcrPrev}"></div>
+    <div class="note">自动取中金所股指期权（HO/IO/MO）认沽/认购成交量比${pc?'，当日 '+pc.vol+'（'+pc.date+'）'+(pcRate!==null?'，较上一交易日 '+(pcRate>0?'+':'')+pcRate.toFixed(1)+'%':''):''}。想用手工值就直接填，留空即用自动值。</div></div>`;
   $('#volRows').innerHTML = R.vol.votes.map(v=>`
     <div class="row"><div class="lb">${v.k}</div>
       <div class="val">${v.v===1?'<span class="tag b">多</span>':(v.v===-1?'<span class="tag s">空</span>':'<span class="tag x">弃权/中</span>')}</div>

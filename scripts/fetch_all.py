@@ -154,6 +154,21 @@ def tencent_kline(symbol, lmt=60):
             for r in arr]
 
 
+def sina_kline(symbol, lmt=60):
+    """新浪日 K 兜底（腾讯对机房 IP 常返回 501）"""
+    u = ("https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+         "CN_MarketData.getKLineData?symbol=%s&scale=240&ma=no&datalen=%d"
+         % (symbol, lmt))
+    h = dict(HDR)
+    h["Referer"] = "https://finance.sina.com.cn"
+    with urllib.request.urlopen(urllib.request.Request(u, headers=h),
+                                timeout=20, context=CTX) as r:
+        t = r.read().decode("utf-8", "ignore")
+    arr = json.loads(t) if t.strip().startswith("[") else []
+    return [{"d": x["day"], "c": float(x["close"]),
+             "vol": float(x.get("volume") or 0)} for x in arr]
+
+
 def em_kline(secid, lmt=60):
     u = (f"https://push2his.eastmoney.com/api/qt/stock/kline/get?secid={secid}"
          f"&fields1=f1,f2,f3&fields2=f51,f53,f57&klt=101&fqt=1&lmt={lmt}&end=20500101")
@@ -180,6 +195,8 @@ for it in indices:
     kl = []
     if sym:
         kl = safe("kline10/" + sym, lambda sym=sym: tencent_kline(sym, 60), []) or []
+        if not kl:
+            kl = safe("klinesina/" + sym, lambda sym=sym: sina_kline(sym, 60), []) or []
     if not kl:
         kl = safe("klineem/" + it["code"],
                   lambda c=it["code"]: em_kline(("0." if c in ("399006", "899050") else "1.") + c, 60),
@@ -201,7 +218,8 @@ out["indices"] = indices
 
 # ---------- 2. 交易日 ----------
 kl300 = safe("kline300", lambda: em_kline("1.000300", 3), []) or \
-        safe("kline300t", lambda: tencent_kline("sh000300", 3), [])
+        safe("kline300t", lambda: tencent_kline("sh000300", 3), []) or \
+        safe("kline300s", lambda: sina_kline("sh000300", 3), [])
 out["tradeDate"] = (kl300[-1]["d"] if kl300 else
                     PREV.get("tradeDate") or datetime.date.today().isoformat())
 
@@ -408,6 +426,8 @@ def fetch_bond():
     kl = safe("bond-em", lambda: em_kline("1.000012", 90), []) or []
     if not kl:
         kl = safe("bond-tx", lambda: tencent_kline("sh000012", 90), []) or []
+    if not kl:
+        kl = safe("bond-sina", lambda: sina_kline("sh000012", 90), []) or []
     if len(kl) < 21:
         raise RuntimeError("insufficient")
     ser = [{"d": x["d"], "c": x["c"]} for x in kl]
@@ -463,7 +483,77 @@ out["yields"] = safe("yields", fetch_yields) or PREV.get("yields")
 if out["yields"] is PREV.get("yields") and out["yields"]:
     stale.append("yields")
 
-# ---------- 10. PE 历史分位 ----------
+# ---------- 10. 期权 PCR（中金所股指期权，自动） ----------
+def xget(url, timeout=15):
+    h = dict(HDR)
+    h["Referer"] = "http://www.cffex.com.cn/"
+    req = urllib.request.Request(url, headers=h)
+    with urllib.request.urlopen(req, timeout=timeout, context=CTX) as r:
+        return r.read().decode("utf-8", "ignore")
+
+
+def fetch_pcr():
+    """中金所每日行情 XML：汇总 HO/IO/MO 股指期权的认购、认沽成交量与持仓"""
+    import re
+    d = datetime.date.today()
+    for back in range(0, 8):
+        dd = d - datetime.timedelta(days=back)
+        u = ("http://www.cffex.com.cn/sj/hqsj/rtj/%s/index.xml"
+             % dd.strftime("%Y%m/%d"))
+        try:
+            t = xget(u)
+        except Exception:
+            continue
+        if "<dailydata" not in t:
+            continue
+        ids = re.findall(r"<instrumentid>([^<]+)</instrumentid>", t)
+        vols = re.findall(r"<volume>([^<]+)</volume>", t)
+        ois = re.findall(r"<openinterest>([^<]+)</openinterest>", t)
+        if not ids or len(ids) != len(vols) or len(ids) != len(ois):
+            continue
+        cv = pv = co = po = 0.0
+        for i, v, o in zip(ids, vols, ois):
+            if not i.split("-")[0].startswith(("HO", "IO", "MO")):
+                continue
+            try:
+                v = float(v)
+                o = float(o)
+            except Exception:
+                continue
+            if "-C-" in i:
+                cv += v
+                co += o
+            elif "-P-" in i:
+                pv += v
+                po += o
+        if cv > 0:
+            return {"date": dd.isoformat(), "vol": round(pv / cv, 3),
+                    "oi": round(po / co, 3) if co else None,
+                    "callVol": int(cv), "putVol": int(pv)}
+    return None
+
+
+out["pcr"] = safe("pcr", fetch_pcr) or PREV.get("pcr")
+if out.get("pcr") and isinstance(PREV.get("pcr"), dict) and PREV["pcr"].get("date") != out["pcr"].get("date"):
+    out["pcrPrev"] = PREV["pcr"]
+elif isinstance(PREV.get("pcrPrev"), dict) and out.get("pcr") \
+        and PREV["pcrPrev"].get("vol") != out["pcr"].get("vol"):
+    out["pcrPrev"] = PREV["pcrPrev"]
+
+# 首次接入自动 PCR 时从历史文件取上一交易日的值
+if not out.get("pcrPrev") and out.get("pcr"):
+    try:
+        prevs = sorted([f for f in glob.glob(os.path.join(HIST, "*.json"))
+                        if os.path.basename(f)[:10] < out.get("tradeDate", "")])
+        if prevs:
+            with open(prevs[-1], encoding="utf-8") as fh:
+                pr = json.load(fh).get("pcr")
+            if isinstance(pr, dict) and pr.get("vol") != out["pcr"].get("vol"):
+                out["pcrPrev"] = pr
+    except Exception:
+        pass
+
+# ---------- 11. PE 历史分位 ----------
 def pe_percentile(cur):
     if not isinstance(cur, (int, float)):
         return None, 0
@@ -485,13 +575,13 @@ pct, nsample = pe_percentile(out.get("hs300pe"))
 out["pePct"] = pct
 out["peSamples"] = nsample
 
-# ---------- 11. 股债收益差 ERP ----------
+# ---------- 12. 股债收益差 ERP ----------
 y = out.get("yields") or {}
 if isinstance(out.get("hs300pe"), (int, float)) and out["hs300pe"] > 0 \
         and isinstance(y.get("cn10y"), (int, float)):
     out["erp"] = round(100.0 / out["hs300pe"] - y["cn10y"], 3)
 
-# ---------- 12. 迷你走势 ----------
+# ---------- 13. 迷你走势 ----------
 pspark = PREV.get("spark") or {}
 out["spark"] = {
     "hs300": [x["c"] for x in (out["indices"][1].get("hist") or [])][-20:]
