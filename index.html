@@ -48,7 +48,15 @@ button{
 button:hover{background:#1d2839;border-color:#2c3d55;color:#fff}
 button:active{transform:translateY(1px)}
 button.ghost{background:transparent;color:var(--dim)}
-button:disabled{opacity:.45;cursor:not-allowed}
+button.disabled{opacity:.45;cursor:not-allowed}
+select{
+  font:inherit;font-size:12.5px;color:#dce6f5;background:var(--card2);
+  border:1px solid var(--line);border-radius:9px;padding:7px 10px;cursor:pointer;
+  outline:none;max-width:150px
+}
+select:hover{background:#1d2839;border-color:#2c3d55}
+select:focus{border-color:var(--blue)}
+select option{background:#141c28;color:#dce6f5}
 /* ===== hero ===== */
 .hero{
   margin-top:22px;display:grid;grid-template-columns:1.35fr 1fr;gap:16px;
@@ -180,6 +188,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <div class="meta">
       <span class="stamp">数据 <b id="srcTxt">内嵌快照</b></span>
       <span class="stamp">快照 <b id="ts">--</b></span>
+      <select id="dateSel" title="选择交易日"><option value="">最新</option></select>
       <button id="btnRefresh">刷新行情</button>
       <button id="btnBreadth">重算宽度</button>
       <button id="btnReset" class="ghost">清空手填</button>
@@ -554,13 +563,17 @@ function renderVol(R){
 
 function renderHero(R){
   const day = state.snap.tradeDate;
-  const prev = state.log[day] || null;
   const yKeys = Object.keys(state.log).filter(d=>d<day).sort();
-  const prevDay = yKeys.length? state.log[yKeys[yKeys.length-1]] : null;
+  let prevDay = yKeys.length ? state.log[yKeys[yKeys.length-1]] : null;
 
-  // 记录今天（同一天覆盖）
-  state.log[day] = {env:R.env.txt, str:R.str.txt, vol:R.vol.txt, buy:R.buyReady, sell:R.sellReady};
-  save();
+  /* 回看历史时用真实的上一交易日文件判断“连续 2 天”，不用本机日志 */
+  if(state.viewDate && state.prevSnap){
+    prevDay = signalOf(state.prevSnap);
+  }else if(!state.viewDate){
+    // 只有看最新数据时才写日志，避免回看历史污染“连续 2 天”判断
+    state.log[day] = {env:R.env.txt, str:R.str.txt, vol:R.vol.txt, buy:R.buyReady, sell:R.sellReady};
+    save();
+  }
 
   const buy2 = R.buyReady && prevDay && prevDay.buy;
   const sell2 = R.sellReady && prevDay && prevDay.sell;
@@ -608,12 +621,13 @@ function renderHero(R){
   $('#bTrin').textContent = b.trin.toFixed(2);
   $('#ts').textContent = state.snap.ts;
 
-  renderLog(day);
+  renderLog(day, {env:R.env.txt, str:R.str.txt, vol:R.vol.txt, buy:R.buyReady, sell:R.sellReady});
 }
 
-function renderLog(today){
+function renderLog(today, cur){
   const keys = Object.keys(state.log).filter(k=>k!==today).sort().reverse().slice(0,6);
-  const rows = [[today, state.log[today], '今日']].concat(keys.map(k=>[k, state.log[k], '']));
+  const rows = [[today, state.log[today] || cur, state.viewDate ? '回看' : '今日']]
+    .concat(keys.map(k=>[k, state.log[k], '']));
   $('#logTable tbody').innerHTML = rows.map(([d,v,tag])=>{
     if(!v) return '';
     const st = v.sell ? '防守' : (v.buy ? '待确认' : '空仓');
@@ -766,29 +780,74 @@ async function recalcBreadth(){
   btn.disabled=false; btn.textContent=old;
 }
 
-/* ============ 7. 远程数据（GitHub Actions 每日写入 data/latest.json） ============ */
-async function loadRemote(){
-  try{
-    const r = await fetch('./data/latest.json?t='+Date.now(), {cache:'no-store'});
-    if(!r.ok) throw new Error('http '+r.status);
-    const d = await r.json();
-    if(!d || !Array.isArray(d.indices) || !d.indices.length) throw new Error('empty');
-    const base = state.snap;
-    state.snap = Object.assign({}, base, d);
-    if(!d.breadth) state.snap.breadth = base.breadth;      // 宽度缺失时用内嵌兜底
-    if(!d.spark || !(d.spark.hs300||[]).length) state.snap.spark = base.spark;
-    state.stale = Array.isArray(d.stale) ? d.stale : [];
-    return true;
-  }catch(e){
-    state.stale = [];
-    return false;
-  }
+/* ============ 7. 数据加载（Actions 写入 latest.json，历史在 history/ 下） ============ */
+async function fetchJSON(url){
+  const r = await fetch(url + (url.indexOf('?')>=0?'&':'?') + 't=' + Date.now(), {cache:'no-store'});
+  if(!r.ok) throw new Error('http ' + r.status);
+  return r.json();
 }
+
+function applySnap(d){
+  const base = state.snap;
+  state.snap = Object.assign({}, base, d);
+  if(!d.breadth) state.snap.breadth = base.breadth;
+  if(!d.spark || !((d.spark.hs300||[]).length)) state.snap.spark = base.spark;
+  state.stale = Array.isArray(d.stale) ? d.stale : [];
+}
+
+async function loadIndex(){
+  try{
+    const d = await fetchJSON('./data/index.json');
+    state.dates = Array.isArray(d.dates) ? d.dates : [];
+  }catch(e){ state.dates = []; }
+  buildDateSel();
+}
+
+function buildDateSel(){
+  const sel = $('#dateSel'); if(!sel) return;
+  const ds = state.dates.slice(0, 200);
+  sel.innerHTML = `<option value="">最新${ds[0] ? (' · ' + ds[0]) : ''}</option>` +
+    ds.map(d=>`<option value="${d}">${d}</option>`).join('');
+  sel.value = state.viewDate || '';
+}
+
+function setRealtimeEnabled(on){
+  ['#btnRefresh','#btnBreadth'].forEach(s=>{
+    const b=$(s); if(!b) return;
+    b.disabled = !on;
+    b.title = on ? '' : '回看历史时不提供实时刷新';
+  });
+}
+
+async function loadData(date){
+  state.viewDate = date || null;
+  state.prevSnap = null;
+  let ok = false;
+  try{
+    const d = date ? await fetchJSON('./data/history/' + date + '.json')
+                   : await fetchJSON('./data/latest.json');
+    if(!d || !Array.isArray(d.indices) || !d.indices.length) throw new Error('empty');
+    applySnap(d); ok = true;
+    if(date){
+      const i = state.dates.indexOf(date);
+      const p = (i >= 0) ? state.dates[i+1] : null;
+      if(p){ try{ state.prevSnap = await fetchJSON('./data/history/' + p + '.json'); }catch(e){} }
+    }
+  }catch(e){ ok = false; }
+  render(); markSource(ok); setRealtimeEnabled(!date); buildDateSel();
+  if(date && !ok) toast('该交易日没有数据文件');
+  return ok;
+}
+
 function markSource(ok){
   const el = $('#srcTxt');
   if(!el) return;
-  const d = state.snap;
-  el.textContent = ok ? ('Actions · ' + (d.tradeDate || '')) : '内嵌快照';
+  if(state.viewDate){
+    el.textContent = '历史 · ' + state.viewDate;
+    el.style.color = 'var(--amber)';
+    return;
+  }
+  el.textContent = ok ? ('Actions · ' + (state.snap.tradeDate || '')) : '内嵌快照';
   el.style.color = ok ? 'var(--green)' : 'var(--dim2)';
   const st = state.stale || [];
   if(ok && st.length){
@@ -797,10 +856,20 @@ function markSource(ok){
   }
 }
 
+function signalOf(snap){
+  const bak = state.snap;
+  state.snap = snap;
+  const R = compute();
+  state.snap = bak;
+  return {env:R.env.txt, str:R.str.txt, vol:R.vol.txt, buy:R.buyReady, sell:R.sellReady};
+}
+
 /* ============ 8. 启动 ============ */
 load();
+state.viewDate = null; state.prevSnap = null; state.dates = [];
 render();
-loadRemote().then(ok=>{ if(ok) render(); markSource(ok); });
+loadIndex().then(()=>loadData(null));
+$('#dateSel').addEventListener('change', e=>loadData(e.target.value || null));
 $('#btnRefresh').addEventListener('click', refreshLive);
 $('#btnBreadth').addEventListener('click', recalcBreadth);
 $('#btnReset').addEventListener('click', ()=>{

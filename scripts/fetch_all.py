@@ -441,13 +441,19 @@ out["gc007"] = safe("gc007", fetch_gc) or PREV.get("gc007")
 
 # ---------- 9. 中美国债收益率（东财数据中心） ----------
 def fetch_yields():
-    u = ("https://datacenter-web.eastmoney.com/api/data/v1/get?columns=ALL&pageSize=1"
+    u = ("https://datacenter-web.eastmoney.com/api/data/v1/get?columns=ALL&pageSize=8"
          "&sortColumns=SOLAR_DATE&sortTypes=-1&reportName=RPTA_WEB_TREASURYYIELD")
-    d = jget(u)
-    row = d["result"]["data"][0]
-    cn = row.get("EMM00166466")   # 中国 10Y
-    us = row.get("EMG00001310")   # 美国 10Y
-    res = {"date": row["SOLAR_DATE"][:10], "cn10y": cn, "us10y": us}
+    rows = jget(u)["result"]["data"]
+    cn = us = None
+    cn_date = us_date = None
+    for r in rows:                       # 中国数据当天出，美国数据常晚一天，分别取最近有效值
+        if cn is None and isinstance(r.get("EMM00166466"), (int, float)):
+            cn, cn_date = r["EMM00166466"], r["SOLAR_DATE"][:10]
+        if us is None and isinstance(r.get("EMG00001310"), (int, float)):
+            us, us_date = r["EMG00001310"], r["SOLAR_DATE"][:10]
+        if cn is not None and us is not None:
+            break
+    res = {"date": cn_date, "cn10y": cn, "us10y": us, "usDate": us_date}
     if isinstance(cn, (int, float)) and isinstance(us, (int, float)):
         res["spreadBp"] = round((cn - us) * 100, 1)
     return res
@@ -512,6 +518,13 @@ with open(LATEST, "w", encoding="utf-8") as f:
 hfile = os.path.join(HIST, out["tradeDate"] + ".json")
 with open(hfile, "w", encoding="utf-8") as f:
     json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+
+# 历史日期清单，供页面日期选择器使用
+dates = sorted({os.path.basename(f)[:-5] for f in glob.glob(os.path.join(HIST, "*.json"))
+                if len(os.path.basename(f)) == len("2000-01-01.json")}, reverse=True)
+with open(os.path.join(DATA, "index.json"), "w", encoding="utf-8") as f:
+    json.dump({"latest": out["tradeDate"], "dates": dates, "count": len(dates)},
+              f, ensure_ascii=False, separators=(",", ":"))
 
 print(json.dumps({k: out.get(k) for k in
                   ("tradeDate", "hs300pe", "pePct", "peSamples", "erp", "yields", "stale")},
