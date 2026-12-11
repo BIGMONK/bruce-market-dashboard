@@ -223,7 +223,37 @@ def page(pn):
     return None
 
 
-def fetch_breadth():
+def calc_breadth(rows, kp, ka):
+    """rows 为逐股记录，kp/ka 为涨跌幅、成交额字段名（成交额单位：元）"""
+    def n(v):
+        return isinstance(v, (int, float))
+
+    def f(v):
+        try:
+            return float(v)
+        except Exception:
+            return None
+
+    up = [r for r in rows if f(r.get(kp)) is not None and f(r.get(kp)) > 0]
+    dn = [r for r in rows if f(r.get(kp)) is not None and f(r.get(kp)) < 0]
+    fl = [r for r in rows if f(r.get(kp)) is not None and f(r.get(kp)) == 0]
+    ua = sum(f(r.get(ka)) or 0 for r in up)
+    da = sum(f(r.get(ka)) or 0 for r in dn)
+    allamt = sum(f(r.get(ka)) or 0 for r in rows)
+    trin = (len(up) / max(len(dn), 1)) / max(ua / max(da, 1), 1e-9)
+    return {
+        "total": len(rows), "up": len(up), "down": len(dn), "flat": len(fl),
+        "upRatio": round(len(up) / max(len(rows), 1), 4),
+        "upAmt": round(ua / 1e8, 1), "downAmt": round(da / 1e8, 1),
+        "upAmtRatio": round(ua / max(allamt, 1e-9), 4),
+        "amtAll": round(allamt / 1e8, 1),
+        "trin": round(trin, 3),
+        "zt": len([r for r in rows if (f(r.get(kp)) or 0) >= 9.8]),
+        "dt": len([r for r in rows if (f(r.get(kp)) or 0) <= -9.8]),
+    }
+
+
+def breadth_eastmoney():
     first = page(1)
     if not first:
         return None
@@ -251,32 +281,54 @@ def fetch_breadth():
         missing = still
         time.sleep(1.0)
     if len(got) < pages * 0.95:
-        print("  宽度只拿到 %d/%d 页，视为失败" % (len(got), pages), file=sys.stderr)
+        print("  东财宽度只拿到 %d/%d 页" % (len(got), pages), file=sys.stderr)
+        return None
+    return calc_breadth(rows, "f3", "f6")
+
+
+def breadth_sina():
+    """备用源：新浪全A列表。东财 push2 对云机房 IP 常常直接断连，Actions 上就靠这个兜底。"""
+    total = int(str(sget(
+        "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+        "Market_Center.getHQNodeStockCount?node=hs_a", ref="https://finance.sina.com.cn")).strip().strip('"'))
+    pages = (total + 99) // 100
+
+    def pg(p):
+        u = ("https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+             "Market_Center.getHQNodeData?page=%d&num=100&sort=symbol&asc=1"
+             "&node=hs_a&symbol=&_s_r_a=page" % p)
+        for i in range(4):
+            try:
+                s = sget(u, ref="https://finance.sina.com.cn")
+                if s.strip().startswith("["):
+                    return json.loads(s)
+            except Exception:
+                pass
+            time.sleep(0.4 + 0.6 * i)
         return None
 
-    def n(v):
-        return isinstance(v, (int, float))
+    rows, got = [], 0
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        for d in ex.map(pg, range(1, pages + 1)):
+            if d:
+                rows.extend(d)
+                got += 1
+    if got < pages * 0.95:
+        print("  新浪宽度只拿到 %d/%d 页" % (got, pages), file=sys.stderr)
+        return None
+    seen, uniq = set(), []
+    for r in rows:
+        k = r.get("symbol") or r.get("code")
+        if not k or k in seen:
+            continue
+        if not str(k).lower().startswith(("sh", "sz")):
+            continue          # 去掉北交所，跟东财口径对齐
+        seen.add(k)
+        uniq.append(r)
+    return calc_breadth(uniq, "changepercent", "amount")
 
-    up = [r for r in rows if n(r["f3"]) and r["f3"] > 0]
-    dn = [r for r in rows if n(r["f3"]) and r["f3"] < 0]
-    fl = [r for r in rows if n(r["f3"]) and r["f3"] == 0]
-    ua = sum(r["f6"] for r in up if n(r["f6"]))
-    da = sum(r["f6"] for r in dn if n(r["f6"]))
-    allamt = sum(r["f6"] for r in rows if n(r["f6"]))
-    trin = (len(up) / max(len(dn), 1)) / max(ua / max(da, 1), 1e-9)
-    return {
-        "total": len(rows), "up": len(up), "down": len(dn), "flat": len(fl),
-        "upRatio": round(len(up) / max(len(rows), 1), 4),
-        "upAmt": round(ua / 1e8, 1), "downAmt": round(da / 1e8, 1),
-        "upAmtRatio": round(ua / max(allamt, 1e-9), 4),
-        "amtAll": round(allamt / 1e8, 1),
-        "trin": round(trin, 3),
-        "zt": len([r for r in rows if n(r["f3"]) and r["f3"] >= 9.8]),
-        "dt": len([r for r in rows if n(r["f3"]) and r["f3"] <= -9.8]),
-    }
 
-
-br = safe("breadth", fetch_breadth)
+br = safe("breadth/eastmoney", breadth_eastmoney) or safe("breadth/sina", breadth_sina)
 if not br:
     br = PREV.get("breadth")
     stale.append("breadth")
