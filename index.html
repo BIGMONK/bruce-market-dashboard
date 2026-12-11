@@ -412,7 +412,7 @@ function compute(){
   // 1 基差
   const bp = s.if? s.if.basisPct : null;
   rows.push({k:'股指期货基差', v: bp===null?'—':num(bp,2)+'%',
-    d: bp===null?0:(bp<=-0.4?-1:(bp>=0.05?1:0)),
+    d: bp===null?0:(bp<=-0.4?-1:(bp>=0.05?1:0)), na: bp===null,
     note:'IF主连 − 沪深300。贴水扩大＝套保/对冲需求强，升水＝情绪偏暖。'});
   // 2 上涨家数占比
   rows.push({k:'上涨家数占比', v:(b.upRatio*100).toFixed(1)+'%',
@@ -487,7 +487,7 @@ function renderTape(){
       <div class="n">${i.name}</div>
       <div class="p ${cls(i.pct)}">${i.price.toFixed(2)}</div>
       <div class="c ${cls(i.pct)}">${pctTxt(i.pct)}</div>
-      <div class="a">${i.amt.toFixed(0)}亿 · 量比 ${i.liangbi!==null?i.liangbi.toFixed(2):'—'}</div>
+      <div class="a">${typeof i.amt==='number'?i.amt.toFixed(0)+'亿':'额—'} · 量比 ${i.liangbi!==null&&i.liangbi!==undefined?i.liangbi.toFixed(2):'—'}</div>
     </div>`).join('');
 }
 
@@ -520,7 +520,7 @@ function renderEnv(R){
 
     `<div class="row"><div class="lb">C 组 · 汇率与利差 ${gtag(g3)}</div><div class="val"></div>
       ${pline('中美国债利差（自动）', g3.parts[0].v, g3.parts[0].d)}
-      ${pline('USDCNH 20日', pctTxt(state.snap.usdcnh?state.snap.usdcnh.chg20:0), g3.parts[1].d)}
+      ${pline('USDCNH 20日', (state.snap.usdcnh&&typeof state.snap.usdcnh.chg20==='number')?pctTxt(state.snap.usdcnh.chg20):'—', g3.parts[1].d)}
       ${spark(state.snap.spark.cnh,'#a78bfa')}
       <div class="note">中国 10Y ${yv.cn10y==null?'—':yv.cn10y+'%'}　美国 10Y ${yv.us10y==null?'—':yv.us10y+'%'}（东财数据中心，${yv.date||'—'}）。倒挂越深，套利资金越有动力外流，央行降息越束手束脚。人民币当前 ${state.snap.usdcnh?num(state.snap.usdcnh.value,4):'—'}。</div></div>`;
 
@@ -791,7 +791,8 @@ function applySnap(d){
   const base = state.snap;
   state.snap = Object.assign({}, base, d);
   if(!d.breadth) state.snap.breadth = base.breadth;
-  if(!d.spark || !((d.spark.hs300||[]).length)) state.snap.spark = base.spark;
+  state.snap.spark = Object.assign({hs300:[],bond:[],cnh:[]}, d.spark||{});
+  state.src = d.src || null;
   state.stale = Array.isArray(d.stale) ? d.stale : [];
 }
 
@@ -805,7 +806,7 @@ async function loadIndex(){
 
 function buildDateSel(){
   const sel = $('#dateSel'); if(!sel) return;
-  const ds = state.dates.slice(0, 200);
+  const ds = state.dates.slice(0, 800);
   sel.innerHTML = `<option value="">最新${ds[0] ? (' · ' + ds[0]) : ''}</option>` +
     ds.map(d=>`<option value="${d}">${d}</option>`).join('');
   sel.value = state.viewDate || '';
@@ -842,9 +843,13 @@ async function loadData(date){
 function markSource(ok){
   const el = $('#srcTxt');
   if(!el) return;
+  el.title = '';
   if(state.viewDate){
-    el.textContent = '历史 · ' + state.viewDate;
+    el.textContent = '历史 · ' + state.viewDate + (state.src==='backfill' ? ' · 回填' : '');
     el.style.color = 'var(--amber)';
+    el.title = state.src==='backfill'
+      ? '回填数据：指数、涨跌宽度、国债、利差由历史日线重算；沪深300 PE、期权 PCR、IF 基差、USDCNH 没有免费历史源，对应条目显示待录'
+      : '';
     return;
   }
   el.textContent = ok ? ('Actions · ' + (state.snap.tradeDate || '')) : '内嵌快照';
