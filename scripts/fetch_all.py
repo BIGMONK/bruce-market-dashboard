@@ -212,14 +212,14 @@ FS = "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23"
 def page(pn):
     u = (f"https://push2.eastmoney.com/api/qt/clist/get?pn={pn}&pz=100&po=0&np=1"
          f"&fltt=2&invt=2&fid=f3&fs={FS}&fields=f2,f3,f6,f12")
-    for attempt in range(5):
+    for attempt in range(3):
         try:
-            d = jget(u, tries=1, timeout=15)
+            d = jget(u, tries=1, timeout=8)
             if d.get("data") and d["data"].get("diff"):
                 return d["data"]
         except Exception:
             pass
-        time.sleep(0.6 + 0.6 * attempt + random.random() * 0.4)
+        time.sleep(0.4 + 0.4 * attempt)
     return None
 
 
@@ -254,6 +254,9 @@ def calc_breadth(rows, kp, ka):
 
 
 def breadth_eastmoney():
+    """东财对云机房 IP 常直接断连，这里给总时长设上限，超时立刻交给新浪兜底"""
+    from concurrent.futures import as_completed
+    t0 = time.time()
     first = page(1)
     if not first:
         return None
@@ -262,27 +265,22 @@ def breadth_eastmoney():
     rows = list(first["diff"])
     got = {1}
     with ThreadPoolExecutor(max_workers=6) as ex:
-        for pn, d in zip(range(2, pages + 1), ex.map(page, range(2, pages + 1))):
-            if d:
-                rows.extend(d["diff"])
-                got.add(pn)
-    missing = [p for p in range(1, pages + 1) if p not in got]
-    for _ in range(3):
-        if not missing:
-            break
-        still = []
-        for p in missing:
-            d = page(p)
-            if d:
-                rows.extend(d["diff"])
-                got.add(p)
-            else:
-                still.append(p)
-        missing = still
-        time.sleep(1.0)
+        futs = {ex.submit(page, p): p for p in range(2, pages + 1)}
+        try:
+            for fu in as_completed(futs, timeout=90):
+                p = futs[fu]
+                d = fu.result()
+                if d:
+                    rows.extend(d["diff"])
+                    got.add(p)
+        except Exception:
+            print("  东财分页超时，已拿到 %d/%d 页" % (len(got), pages), file=sys.stderr)
+            for fu in futs:
+                fu.cancel()
     if len(got) < pages * 0.95:
         print("  东财宽度只拿到 %d/%d 页" % (len(got), pages), file=sys.stderr)
         return None
+    print("  东财宽度 %d 页耗时 %.1fs" % (pages, time.time() - t0), file=sys.stderr)
     return calc_breadth(rows, "f3", "f6")
 
 
@@ -359,20 +357,51 @@ if out["if"] is PREV.get("if") and out["if"]:
 
 # ---------- 5. USDCNH ----------
 def fetch_cnh():
-    kl = jget("https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=133.USDCNH"
-              "&fields1=f1&fields2=f51,f53&klt=101&fqt=1&lmt=30&end=20500101")
-    ks = [k.split(",") for k in kl["data"]["klines"]]
-    ser = [{"d": k[0], "c": float(k[1])} for k in ks]
-    res = {"value": ser[-1]["c"], "hist": ser}
-    if len(ser) >= 21:
-        a, b = ser[-21]["c"], ser[-1]["c"]
-        res["chg20"] = round((b - a) / a * 100, 2)
-    return res
+    try:
+        kl = jget("https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=133.USDCNH"
+                  "&fields1=f1&fields2=f51,f53&klt=101&fqt=1&lmt=30&end=20500101")
+        ks = [k.split(",") for k in kl["data"]["klines"]]
+        ser = [{"d": k[0], "c": float(k[1])} for k in ks]
+        res = {"value": ser[-1]["c"], "hist": ser}
+        if len(ser) >= 21:
+            a, b = ser[-21]["c"], ser[-1]["c"]
+            res["chg20"] = round((b - a) / a * 100, 2)
+        return res
+    except Exception:
+        pass
+    # 备用：新浪外汇（东财 push2his 对云机房 IP 常断连）
+    t = sget("https://hq.sinajs.cn/list=fx_susdcnh")
+    seg = t.split('"')[1].split(",")
+    return {"value": round(float(seg[8]), 4)}
 
 
 out["usdcnh"] = safe("usdcnh", fetch_cnh) or PREV.get("usdcnh")
 if out["usdcnh"] is PREV.get("usdcnh") and out["usdcnh"]:
     stale.append("usdcnh")
+
+
+def merge_cnh_history():
+    """USDCNH 20 日变化用 history 目录自建序列，摆脱对单一 K 线接口的依赖"""
+    vals = []
+    for f in sorted(glob.glob(os.path.join(HIST, "*.json"))):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                v = (json.load(fh).get("usdcnh") or {}).get("value")
+            if isinstance(v, (int, float)) and v > 0:
+                vals.append(v)
+        except Exception:
+            pass
+    cur = out.get("usdcnh") or {}
+    if isinstance(cur.get("value"), (int, float)) and cur["value"] > 0:
+        if not vals or vals[-1] != cur["value"]:
+            vals.append(cur["value"])
+    if len(vals) >= 21:
+        cur["chg20"] = round((vals[-1] - vals[-21]) / vals[-21] * 100, 2)
+    cur["hist"] = [{"d": "", "c": x} for x in vals[-30:]]
+    out["usdcnh"] = cur
+
+
+merge_cnh_history()
 
 # ---------- 6. 国债指数 ----------
 def fetch_bond():

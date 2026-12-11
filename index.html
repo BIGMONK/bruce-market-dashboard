@@ -333,7 +333,7 @@ function save(){
 /* ============ 3. 工具 ============ */
 const $ = s => document.querySelector(s);
 const num = (v,d=2) => (v===null||v===undefined||Number.isNaN(v)) ? '—' : (typeof v==='number' ? v.toFixed(d) : v);
-const pctTxt = v => (v>0?'+':'') + v.toFixed(2) + '%';
+const pctTxt = v => (typeof v!=='number' || Number.isNaN(v)) ? '—' : ((v>0?'+':'') + v.toFixed(2) + '%');
 const cls = v => v>0?'up':(v<0?'down':'flat');
 function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
@@ -382,7 +382,7 @@ function compute(){
 
   const g3 = { name:'汇率与利差', dir:null, parts:[] };
   const spDir = spread===null?0:(spread<=-250?-1:(spread>=-150?1:0));
-  const cnh = s.usdcnh ? s.usdcnh.chg20 : 0;
+  const cnh = (s.usdcnh && typeof s.usdcnh.chg20 === 'number') ? s.usdcnh.chg20 : 0;
   const cnhDir = cnh>1?-1:(cnh<-1?1:0);
   g3.parts.push({t:'中美国债利差', v: spread===null?'待录':(spread>0?'+':'')+spread+'bp', d:spDir});
   g3.parts.push({t:'USDCNH 20日', v: pctTxt(cnh), d:cnhDir});
