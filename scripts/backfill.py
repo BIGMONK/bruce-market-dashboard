@@ -300,6 +300,40 @@ def fill_fx():
     print("  写入汇率 %d / %d" % (n, len(dates)))
 
 
+def fill_gc():
+    """给已有历史文件补 GC007（7 天国债逆回购）与曲线"""
+    import bisect
+    kl = kline_sina("sh204007", 600)
+    m = {x["d"]: x["c"] for x in kl}
+    keys = sorted(m)
+    if not keys:
+        print("  GC007 历史取不到")
+        return
+    print("  GC007 %d 条 %s~%s" % (len(keys), keys[0], keys[-1]))
+    files = sorted(glob.glob(os.path.join(HIST, "*.json")))
+    dates = [os.path.basename(f)[:-5] for f in files
+             if len(os.path.basename(f)) == len("2000-01-01.json")]
+    n = 0
+    for ds in dates:
+        i = bisect.bisect_right(keys, ds) - 1
+        if i < 0:
+            continue
+        f = os.path.join(HIST, ds + ".json")
+        try:
+            with open(f, encoding="utf-8") as fh:
+                obj = json.load(fh)
+        except Exception:
+            continue
+        obj["gc007"] = {"value": m[keys[i]], "date": keys[i]}
+        lo = max(0, i - 19)
+        obj.setdefault("spark", {})
+        obj["spark"]["gc"] = [m[k] for k in keys[lo:i + 1]]
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump(obj, fh, ensure_ascii=False, separators=(",", ":"))
+        n += 1
+    print("  写入 GC007 %d / %d" % (n, len(dates)))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=250)
@@ -310,6 +344,8 @@ def main():
                     help="只给已有历史文件补期权 PCR，不重跑宽度")
     ap.add_argument("--fx-only", action="store_true",
                     help="只给已有历史文件补 USDCNH，不重跑宽度")
+    ap.add_argument("--gc-only", action="store_true",
+                    help="只给已有历史文件补 GC007，不重跑宽度")
     args = ap.parse_args()
 
     if args.pcr_only:
@@ -319,6 +355,10 @@ def main():
     if args.fx_only:
         print("[fx] 给已有历史文件补 USDCNH ...")
         fill_fx()
+        return
+    if args.gc_only:
+        print("[gc] 给已有历史文件补 GC007 ...")
+        fill_gc()
         return
     need = args.days + 40          # 多拉 40 天，保证量比/20日窗口有前值
 

@@ -481,7 +481,15 @@ out["hs300pe"] = safe("pe", fetch_pe) or PREV.get("hs300pe")
 def fetch_gc():
     t = sget("https://hq.sinajs.cn/list=sh204007")
     seg = t.split('"')[1].split(",")
-    return {"value": float(seg[1]), "time": seg[-3] + " " + seg[-2]}
+    res = {"value": float(seg[1]), "time": seg[-3] + " " + seg[-2]}
+    # 顺带取日 K，供 B 组曲线使用
+    kl = safe("gc-kline", lambda: sina_kline("sh204007", 30), []) or []
+    if kl:
+        ser = [x["c"] for x in kl]
+        if ser and abs(ser[-1] - res["value"]) > 1e-9:
+            ser.append(res["value"])
+        res["hist"] = [{"d": "", "c": x} for x in ser[-30:]]
+    return res
 
 
 out["gc007"] = safe("gc007", fetch_gc) or PREV.get("gc007")
@@ -615,8 +623,9 @@ out["spark"] = {
     if len(out["indices"]) > 1 else [],
     "bond": [x["c"] for x in ((out.get("bond") or {}).get("hist") or [])][-20:],
     "cnh": [x["c"] for x in ((out.get("usdcnh") or {}).get("hist") or [])][-20:],
+    "gc": [x["c"] for x in ((out.get("gc007") or {}).get("hist") or [])][-20:],
 }
-for k in ("hs300", "bond", "cnh"):
+for k in ("hs300", "bond", "cnh", "gc"):
     if not out["spark"][k]:
         out["spark"][k] = pspark.get(k) or []
 for it in out["indices"]:
@@ -625,6 +634,8 @@ if out.get("bond"):
     out["bond"].pop("hist", None)
 if out.get("usdcnh"):
     out["usdcnh"].pop("hist", None)
+if out.get("gc007"):
+    out["gc007"].pop("hist", None)
 
 out["stale"] = stale
 

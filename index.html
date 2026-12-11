@@ -397,7 +397,7 @@ const SNAPSHOT = {
  },
  "hs300pe": 13.39,
  "gc007": {
-  "value": 1.29,
+  "value": 1.28,
   "time": "15:30:00 00"
  },
  "yields": {
@@ -490,6 +490,28 @@ const SNAPSHOT = {
    6.665,
    6.6726,
    6.6697
+  ],
+  "gc": [
+   1.375,
+   1.305,
+   1.35,
+   1.365,
+   1.385,
+   1.41,
+   1.395,
+   1.425,
+   1.42,
+   1.43,
+   1.375,
+   1.3,
+   1.32,
+   1.295,
+   1.29,
+   1.275,
+   1.21,
+   1.3,
+   1.305,
+   1.28
   ]
  },
  "stale": []
@@ -531,7 +553,8 @@ function toast(msg){
 function spark(arr, color, opt){
   if(!arr || arr.length<2) return '';
   opt = opt || {};
-  const w=100,h=26,min=Math.min(...arr),max=Math.max(...arr),sp=(max-min)||1;
+  const w=100,h=26,vals=(typeof opt.ref==='number')?arr.concat([opt.ref]):arr;
+  const min=Math.min(...vals),max=Math.max(...vals),sp=(max-min)||1;
   const Y=v=>h-(v-min)/sp*h*0.82-2;
   const pts=arr.map((v,i)=>`${(i/(arr.length-1)*w).toFixed(2)},${Y(v).toFixed(2)}`).join(' ');
   const f=opt.fmt||(v=>v.toFixed(2));
@@ -539,9 +562,12 @@ function spark(arr, color, opt){
     `<line x1="0" y1="${Y(v).toFixed(2)}" x2="${w}" y2="${Y(v).toFixed(2)}" stroke="rgba(148,170,196,.16)" stroke-width="0.5" vector-effect="non-scaling-stroke"/>`).join('');
   const fromTxt = opt.from || ((arr.length-1)+' 个交易日前');
   const toTxt = opt.to || '';
+  const refLine = (typeof opt.ref==='number')
+    ? `<line x1="0" y1="${Y(opt.ref).toFixed(2)}" x2="${w}" y2="${Y(opt.ref).toFixed(2)}" stroke="#f2a93b" stroke-width="1" stroke-dasharray="3 2.5" vector-effect="non-scaling-stroke"/>`
+    : '';
   return `<div class="spk"><div class="spk-box">
     <div class="spk-ylab"><span>${f(max)}</span><span>${f((max+min)/2)}</span><span>${f(min)}</span></div>
-    <svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${grid}
+    <svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${grid}${refLine}
       <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>
   </div><div class="spk-xlab"><span>${fromTxt}</span><span>${toTxt}</span></div></div>`;
 }
@@ -714,7 +740,8 @@ function renderEnv(R){
     `<div class="row"><div class="lb">B 组 · 银行间资金 ${gtag(g2)}</div><div class="val"></div>
       ${pline('7天资金价格（GC007 代理）', state.snap.gc007?num(state.snap.gc007.value,2)+'%':'—', g2.dir===null?0:g2.dir)}
       ${polIn}
-      <div class="note">拿它跟政策利率（7天 OMO）比：长期趴在上方＝银行体系缺钱、资金面偏紧，贴着或掉到下方＝相对宽松。原口径为 DR007（中国货币网每日公布）。</div></div>` +
+      ${spark(state.snap.spark.gc,'#35d0c4',{fmt:v=>v.toFixed(2),to:state.snap.tradeDate||'',ref:state.policy})}
+      <div class="note">绿色为 GC007 近 20 个交易日走势，橙色虚线是政策利率（7 天 OMO，可在上面改）。拿它跟政策利率比：长期趴在上方＝银行体系缺钱、资金面偏紧，贴着或掉到下方＝相对宽松。原口径为 DR007（中国货币网每日公布）。</div></div>` +
 
     `<div class="row"><div class="lb">C 组 · 汇率与利差 ${gtag(g3)}</div><div class="val"></div>
       ${pline('中美国债利差（自动）', g3.parts[0].v, g3.parts[0].d)}
