@@ -1,0 +1,438 @@
+# -*- coding: utf-8 -*-
+"""
+布鲁斯三层行情看板 · 数据抓取
+
+用法：python scripts/fetch_all.py
+输出：data/latest.json + data/history/<交易日>.json
+
+稳健性设计
+1. 多源降级：指数优先腾讯（最稳），东财兜底；国债指数用腾讯 ifzq 兜底。
+2. 缺项不写空：某一块抓不到时沿用上一份 latest.json 的值，并打 stale 标记，
+   页面会显示“该块为 X 日数据”，不会把好数据冲掉。
+3. 只有指数一个都拿不到（且没有历史可沿用）才 exit 1，让 Action 失败报警。
+4. PE 历史分位靠 history 目录自己攒，样本 <60 时返回 null。
+"""
+import urllib.request, json, ssl, time, sys, os, glob, datetime, random
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "data")
+HIST = os.path.join(DATA, "history")
+LATEST = os.path.join(DATA, "latest.json")
+os.makedirs(HIST, exist_ok=True)
+
+HDR = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+    "Referer": "https://quote.eastmoney.com/",
+}
+try:
+    CTX = ssl.create_default_context()
+except Exception:
+    CTX = ssl._create_unverified_context()
+
+# 上一份数据（用于缺项沿用）
+PREV = {}
+if os.path.exists(LATEST):
+    try:
+        with open(LATEST, encoding="utf-8") as f:
+            PREV = json.load(f)
+    except Exception:
+        PREV = {}
+
+stale = []
+
+
+def jget(url, ref=None, tries=4, timeout=20):
+    h = dict(HDR)
+    if ref:
+        h["Referer"] = ref
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers=h)
+            with urllib.request.urlopen(req, timeout=timeout, context=CTX) as r:
+                b = r.read()
+            for enc in ("utf-8", "gbk"):
+                try:
+                    return json.loads(b.decode(enc))
+                except Exception:
+                    pass
+            return json.loads(b.decode("utf-8", "ignore"))
+        except Exception as e:
+            last = e
+            time.sleep(1.2 + i * 1.8)
+    raise last
+
+
+def sget(url, ref="https://finance.sina.com.cn", tries=3, timeout=20):
+    h = dict(HDR)
+    h["Referer"] = ref
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers=h)
+            with urllib.request.urlopen(req, timeout=timeout, context=CTX) as r:
+                b = r.read()
+            for enc in ("gbk", "utf-8"):
+                try:
+                    return b.decode(enc)
+                except Exception:
+                    pass
+            return b.decode("utf-8", "ignore")
+        except Exception as e:
+            last = e
+            time.sleep(1.0 + i * 1.2)
+    raise last
+
+
+def safe(name, fn, default=None):
+    try:
+        return fn()
+    except Exception as e:
+        print("  ! %s: %s %s" % (name, type(e).__name__, str(e)[:90]), file=sys.stderr)
+        return default
+
+
+out = {}
+out["ts"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+IDX = [("sh000001", "000001", "上证指数"), ("sh000300", "000300", "沪深300"),
+       ("sh000852", "000852", "中证1000"), ("sz399006", "399006", "创业板指"),
+       ("sh000688", "000688", "科创50"), ("sh000016", "000016", "上证50"),
+       ("bj899050", "899050", "北证50")]
+
+
+# ---------- 1. 指数（腾讯优先） ----------
+def idx_tencent():
+    q = ",".join(x[0] for x in IDX)
+    t = sget("https://qt.gtimg.cn/q=" + q, "https://gu.qq.com/")
+    res = []
+    for line in t.split(";"):
+        if '="' not in line:
+            continue
+        body = line.split('="')[1].strip('"\n ')
+        a = body.split("~")
+        if len(a) < 40:
+            continue
+        code = a[2]
+        name = next((n for _s, c, n in IDX if c == code), None)
+        if not name:
+            continue
+        res.append({"code": code, "name": name, "price": float(a[3]),
+                    "pct": float(a[32]), "amt": round(float(a[37]) / 1e4, 1)})
+    order = {c: i for i, (_s, c, _n) in enumerate(IDX)}
+    res.sort(key=lambda x: order.get(x["code"], 99))
+    return res or None
+
+
+def idx_eastmoney():
+    u = ("https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&secids="
+         + ",".join(("0." if s.startswith("sz") or s.startswith("bj") else "1.") + c
+                    for s, c, _n in IDX)
+         + "&fields=f2,f3,f4,f6,f12,f14")
+    q = jget(u)
+    m = {x["f12"]: x for x in q["data"]["diff"]}
+    res = []
+    for _s, code, _n in IDX:
+        x = m.get(code)
+        if not x or not isinstance(x.get("f2"), (int, float)):
+            continue
+        res.append({"code": code, "name": x["f14"], "price": x["f2"],
+                    "pct": x["f3"], "amt": round(x["f6"] / 1e8, 1)})
+    return res or None
+
+
+def tencent_kline(symbol, lmt=60):
+    u = ("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=%s,day,,,%d,"
+         % (symbol, lmt))
+    d = jget(u)
+    node = (d.get("data") or {}).get(symbol) or {}
+    arr = node.get("day") or node.get("qfqday") or []
+    return [{"d": r[0], "c": float(r[2]),
+             "vol": float(r[5]) if len(r) > 5 and r[5] not in ("", None) else 0.0}
+            for r in arr]
+
+
+def em_kline(secid, lmt=60):
+    u = (f"https://push2his.eastmoney.com/api/qt/stock/kline/get?secid={secid}"
+         f"&fields1=f1,f2,f3&fields2=f51,f53,f57&klt=101&fqt=1&lmt={lmt}&end=20500101")
+    d = jget(u)
+    ks = d["data"]["klines"] if d.get("data") else []
+    return [{"d": p[0], "c": float(p[1]), "amt": float(p[2])}
+            for p in (k.split(",") for k in ks)]
+
+
+indices = safe("indices/tencent", idx_tencent) or safe("indices/eastmoney", idx_eastmoney)
+
+if not indices:
+    if PREV.get("indices"):
+        indices = PREV["indices"]
+        stale.append("indices")
+        print("  指数全部失败，沿用上一份 %s" % PREV.get("tradeDate"), file=sys.stderr)
+    else:
+        print("指数一个都没取到且无历史可沿用，放弃写入", file=sys.stderr)
+        sys.exit(1)
+
+# 量比：同一条 K 线序列内自比（今日 / 前 20 日均），避免实时字段与历史口径不一致
+for it in indices:
+    sym = next((s for s, c, _n in IDX if c == it["code"]), None)
+    kl = []
+    if sym:
+        kl = safe("kline10/" + sym, lambda sym=sym: tencent_kline(sym, 60), []) or []
+    if not kl:
+        kl = safe("klineem/" + it["code"],
+                  lambda c=it["code"]: em_kline(("0." if c in ("399006", "899050") else "1.") + c, 60),
+                  []) or []
+    key = "amt" if kl and "amt" in kl[0] else ("vol" if kl and "vol" in kl[0] else None)
+    if len(kl) > 21 and key:
+        base = [x[key] for x in kl[-21:-1] if x.get(key)]
+        ma = sum(base) / len(base) if base else 0
+        today = kl[-1].get(key) or 0
+        it["ma20amt"] = round(ma / 1e8, 1) if key == "amt" else None
+        it["liangbi"] = round(today / ma, 2) if ma and today else None
+        it["hist"] = kl[-40:]
+    else:
+        it.setdefault("ma20amt", None)
+        it.setdefault("liangbi", None)
+        it["hist"] = []
+
+out["indices"] = indices
+
+# ---------- 2. 交易日 ----------
+kl300 = safe("kline300", lambda: em_kline("1.000300", 3), []) or \
+        safe("kline300t", lambda: tencent_kline("sh000300", 3), [])
+out["tradeDate"] = (kl300[-1]["d"] if kl300 else
+                    PREV.get("tradeDate") or datetime.date.today().isoformat())
+
+# ---------- 3. 全市场宽度 ----------
+FS = "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23"
+
+
+def page(pn):
+    u = (f"https://push2.eastmoney.com/api/qt/clist/get?pn={pn}&pz=100&po=0&np=1"
+         f"&fltt=2&invt=2&fid=f3&fs={FS}&fields=f2,f3,f6,f12")
+    for attempt in range(5):
+        try:
+            d = jget(u, tries=1, timeout=15)
+            if d.get("data") and d["data"].get("diff"):
+                return d["data"]
+        except Exception:
+            pass
+        time.sleep(0.6 + 0.6 * attempt + random.random() * 0.4)
+    return None
+
+
+def fetch_breadth():
+    first = page(1)
+    if not first:
+        return None
+    total = first["total"]
+    pages = (total + 99) // 100
+    rows = list(first["diff"])
+    got = {1}
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for pn, d in zip(range(2, pages + 1), ex.map(page, range(2, pages + 1))):
+            if d:
+                rows.extend(d["diff"])
+                got.add(pn)
+    missing = [p for p in range(1, pages + 1) if p not in got]
+    for _ in range(3):
+        if not missing:
+            break
+        still = []
+        for p in missing:
+            d = page(p)
+            if d:
+                rows.extend(d["diff"])
+                got.add(p)
+            else:
+                still.append(p)
+        missing = still
+        time.sleep(1.0)
+    if len(got) < pages * 0.95:
+        print("  宽度只拿到 %d/%d 页，视为失败" % (len(got), pages), file=sys.stderr)
+        return None
+
+    def n(v):
+        return isinstance(v, (int, float))
+
+    up = [r for r in rows if n(r["f3"]) and r["f3"] > 0]
+    dn = [r for r in rows if n(r["f3"]) and r["f3"] < 0]
+    fl = [r for r in rows if n(r["f3"]) and r["f3"] == 0]
+    ua = sum(r["f6"] for r in up if n(r["f6"]))
+    da = sum(r["f6"] for r in dn if n(r["f6"]))
+    allamt = sum(r["f6"] for r in rows if n(r["f6"]))
+    trin = (len(up) / max(len(dn), 1)) / max(ua / max(da, 1), 1e-9)
+    return {
+        "total": len(rows), "up": len(up), "down": len(dn), "flat": len(fl),
+        "upRatio": round(len(up) / max(len(rows), 1), 4),
+        "upAmt": round(ua / 1e8, 1), "downAmt": round(da / 1e8, 1),
+        "upAmtRatio": round(ua / max(allamt, 1e-9), 4),
+        "amtAll": round(allamt / 1e8, 1),
+        "trin": round(trin, 3),
+        "zt": len([r for r in rows if n(r["f3"]) and r["f3"] >= 9.8]),
+        "dt": len([r for r in rows if n(r["f3"]) and r["f3"] <= -9.8]),
+    }
+
+
+br = safe("breadth", fetch_breadth)
+if not br:
+    br = PREV.get("breadth")
+    stale.append("breadth")
+    print("  宽度失败，沿用上一份（可能为空）", file=sys.stderr)
+out["breadth"] = br
+
+# ---------- 4. 股指期货 IF 主力 ----------
+def fetch_if():
+    import re
+    t = sget("https://hq.sinajs.cn/list=nf_IF0")
+    seg = t.split('"')[1].split(",")
+    dtxt = ""
+    for i, s in enumerate(seg):
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s.strip()):
+            dtxt = s.strip() + " " + (seg[i + 1].strip() if i + 1 < len(seg) else "")
+            break
+    last = float(seg[3])
+    hs = [i for i in out["indices"] if i["code"] == "000300"][0]
+    return {"open": float(seg[0]), "high": float(seg[1]), "low": float(seg[2]),
+            "last": last, "time": dtxt,
+            "basis": round(last - hs["price"], 2),
+            "basisPct": round((last - hs["price"]) / hs["price"] * 100, 3)}
+
+
+out["if"] = safe("if", fetch_if) or PREV.get("if")
+if out["if"] is PREV.get("if") and out["if"]:
+    stale.append("if")
+
+# ---------- 5. USDCNH ----------
+def fetch_cnh():
+    kl = jget("https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=133.USDCNH"
+              "&fields1=f1&fields2=f51,f53&klt=101&fqt=1&lmt=30&end=20500101")
+    ks = [k.split(",") for k in kl["data"]["klines"]]
+    ser = [{"d": k[0], "c": float(k[1])} for k in ks]
+    res = {"value": ser[-1]["c"], "hist": ser}
+    if len(ser) >= 21:
+        a, b = ser[-21]["c"], ser[-1]["c"]
+        res["chg20"] = round((b - a) / a * 100, 2)
+    return res
+
+
+out["usdcnh"] = safe("usdcnh", fetch_cnh) or PREV.get("usdcnh")
+if out["usdcnh"] is PREV.get("usdcnh") and out["usdcnh"]:
+    stale.append("usdcnh")
+
+# ---------- 6. 国债指数 ----------
+def fetch_bond():
+    kl = safe("bond-em", lambda: em_kline("1.000012", 90), []) or []
+    if not kl:
+        kl = safe("bond-tx", lambda: tencent_kline("sh000012", 90), []) or []
+    if len(kl) < 21:
+        raise RuntimeError("insufficient")
+    ser = [{"d": x["d"], "c": x["c"]} for x in kl]
+    chg20 = round((ser[-1]["c"] - ser[-21]["c"]) / ser[-21]["c"] * 100, 3)
+    return {"level": ser[-1]["c"], "chg20": chg20, "hist": ser[-40:]}
+
+
+out["bond"] = safe("bond", fetch_bond) or PREV.get("bond")
+if out["bond"] is PREV.get("bond") and out["bond"]:
+    stale.append("bond")
+
+# ---------- 7. 沪深300 PE ----------
+def fetch_pe():
+    t = sget("https://qt.gtimg.cn/q=sh000300", "https://gu.qq.com/")
+    seg = t.split('"')[1].split("~")
+    if len(seg) > 39 and seg[39]:
+        return float(seg[39])
+    raise RuntimeError("no pe")
+
+
+out["hs300pe"] = safe("pe", fetch_pe) or PREV.get("hs300pe")
+
+# ---------- 8. GC007 ----------
+def fetch_gc():
+    t = sget("https://hq.sinajs.cn/list=sh204007")
+    seg = t.split('"')[1].split(",")
+    return {"value": float(seg[1]), "time": seg[-3] + " " + seg[-2]}
+
+
+out["gc007"] = safe("gc007", fetch_gc) or PREV.get("gc007")
+
+# ---------- 9. 中美国债收益率（东财数据中心） ----------
+def fetch_yields():
+    u = ("https://datacenter-web.eastmoney.com/api/data/v1/get?columns=ALL&pageSize=1"
+         "&sortColumns=SOLAR_DATE&sortTypes=-1&reportName=RPTA_WEB_TREASURYYIELD")
+    d = jget(u)
+    row = d["result"]["data"][0]
+    cn = row.get("EMM00166466")   # 中国 10Y
+    us = row.get("EMG00001310")   # 美国 10Y
+    res = {"date": row["SOLAR_DATE"][:10], "cn10y": cn, "us10y": us}
+    if isinstance(cn, (int, float)) and isinstance(us, (int, float)):
+        res["spreadBp"] = round((cn - us) * 100, 1)
+    return res
+
+
+out["yields"] = safe("yields", fetch_yields) or PREV.get("yields")
+if out["yields"] is PREV.get("yields") and out["yields"]:
+    stale.append("yields")
+
+# ---------- 10. PE 历史分位 ----------
+def pe_percentile(cur):
+    if not isinstance(cur, (int, float)):
+        return None, 0
+    vals = []
+    for f in sorted(glob.glob(os.path.join(HIST, "*.json")))[-1500:]:
+        try:
+            with open(f, encoding="utf-8") as fh:
+                v = json.load(fh).get("hs300pe")
+            if isinstance(v, (int, float)) and v > 0:
+                vals.append(v)
+        except Exception:
+            pass
+    if len(vals) < 60:
+        return None, len(vals)
+    return round(sum(1 for v in vals if v <= cur) / len(vals) * 100, 1), len(vals)
+
+
+pct, nsample = pe_percentile(out.get("hs300pe"))
+out["pePct"] = pct
+out["peSamples"] = nsample
+
+# ---------- 11. 股债收益差 ERP ----------
+y = out.get("yields") or {}
+if isinstance(out.get("hs300pe"), (int, float)) and out["hs300pe"] > 0 \
+        and isinstance(y.get("cn10y"), (int, float)):
+    out["erp"] = round(100.0 / out["hs300pe"] - y["cn10y"], 3)
+
+# ---------- 12. 迷你走势 ----------
+pspark = PREV.get("spark") or {}
+out["spark"] = {
+    "hs300": [x["c"] for x in (out["indices"][1].get("hist") or [])][-20:]
+    if len(out["indices"]) > 1 else [],
+    "bond": [x["c"] for x in ((out.get("bond") or {}).get("hist") or [])][-20:],
+    "cnh": [x["c"] for x in ((out.get("usdcnh") or {}).get("hist") or [])][-20:],
+}
+for k in ("hs300", "bond", "cnh"):
+    if not out["spark"][k]:
+        out["spark"][k] = pspark.get(k) or []
+for it in out["indices"]:
+    it.pop("hist", None)
+if out.get("bond"):
+    out["bond"].pop("hist", None)
+if out.get("usdcnh"):
+    out["usdcnh"].pop("hist", None)
+
+out["stale"] = stale
+
+# ---------- 写盘 ----------
+with open(LATEST, "w", encoding="utf-8") as f:
+    json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+
+hfile = os.path.join(HIST, out["tradeDate"] + ".json")
+with open(hfile, "w", encoding="utf-8") as f:
+    json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+
+print(json.dumps({k: out.get(k) for k in
+                  ("tradeDate", "hs300pe", "pePct", "peSamples", "erp", "yields", "stale")},
+                 ensure_ascii=False))
+print("written -> %s , %s" % (LATEST, hfile), file=sys.stderr)
