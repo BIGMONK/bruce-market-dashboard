@@ -188,7 +188,7 @@ select option{background:#141c28;color:#dce6f5}
       <div class="logo">B</div>
       <div>
         <h1>布鲁斯三层行情看板</h1>
-        <p class="sub">环境层（慢）· 结构层（中）· 波动层（快）｜复刻自「交易系统公开分享」三讲</p>
+        <p class="sub">环境层（季度/半年）· 结构层（周/月）· 波动层（日/分钟）｜复刻自《交易系统 心得》三集（2026-12-09 / 10 / 11）</p>
       </div>
     </div>
     <div class="meta">
@@ -234,7 +234,7 @@ select option{background:#141c28;color:#dce6f5}
   <section class="layers">
     <div class="layer">
       <div class="lhead">
-        <div class="t"><h3>① 环境层 · 慢变量</h3><span class="s">钱贵不贵，股票相对贵不贵</span></div>
+        <div class="t"><h3>① 环境层 · 慢变量</h3><span class="s">季度/半年 · 看有没有得做</span></div>
         <span class="badge" id="envBadge">--</span>
       </div>
       <div class="rows" id="envRows"></div>
@@ -243,7 +243,7 @@ select option{background:#141c28;color:#dce6f5}
 
     <div class="layer">
       <div class="lhead">
-        <div class="t"><h3>② 结构层 · 中变量</h3><span class="s">钱往哪个方向偏（六项体检）</span></div>
+        <div class="t"><h3>② 结构层 · 中变量</h3><span class="s">周/月 · 看钱往哪个方向偏（六项体检）</span></div>
         <span class="badge" id="strBadge">--</span>
       </div>
       <div class="rows" id="strRows"></div>
@@ -252,7 +252,7 @@ select option{background:#141c28;color:#dce6f5}
 
     <div class="layer">
       <div class="lhead">
-        <div class="t"><h3>③ 波动层 · 快变量</h3><span class="s">短期为什么动（三票制）</span></div>
+        <div class="t"><h3>③ 波动层 · 快变量</h3><span class="s">日/分钟 · 看涨得实不实（三票制）</span></div>
         <span class="badge" id="volBadge">--</span>
       </div>
       <div class="rows" id="volRows"></div>
@@ -262,7 +262,7 @@ select option{background:#141c28;color:#dce6f5}
 
   <section class="rules">
     <div class="card">
-      <div class="vlabel">系统规则（三讲口径）</div>
+      <div class="vlabel">系统规则（三集口径）</div>
       <ol>
         <li><b>买入：</b>环境不紧 ＋ 结构不偏空 ＋ 波动层 ≥2 票看多且无反对票，<b>连续 2 天</b>成立，次日开盘执行。</li>
         <li><b>卖出：</b>环境转紧 或 结构偏空 或 波动层连续 2 天看空，三者任一触发，次日开盘执行。</li>
@@ -270,7 +270,7 @@ select option{background:#141c28;color:#dce6f5}
         <li><b>复盘教训：</b>同一个信号可能“挂”好几个月市场不动；等涨完再回头看估值，看到的往往已经不便宜。</li>
       </ol>
       <div class="note-box" style="margin-top:12px">
-        回测口径（原作者公开）：2025-10-13 至 2026-12-09，四个宽基，前一天收盘出信号、次日开盘成交、双边各扣万三。三讲口径中位 <b>+16.7%</b>、最大回撤 −4.3%，同期一直持有中位 −16.2%；但一年多只有 7 个回合、样本少，且这段时间指数整体下跌、空仓多本身占便宜。属于“值得继续观察”，不是已验证。
+        回测口径（原作者公开）：2025-10-13 至 2026-12-09，四个宽基，前一天收盘出信号、次日开盘成交、双边各扣万三。三集口径中位 <b>+16.7%</b>、最大回撤 −4.3%，同期一直持有中位 −16.2%；但一年多只有 7 个回合、样本少，且这段时间指数整体下跌、空仓多本身占便宜。属于“值得继续观察”，不是已验证。
       </div>
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:12px">
@@ -288,7 +288,7 @@ select option{background:#141c28;color:#dce6f5}
 
   <div class="foot">
     数据由 GitHub Actions 每个交易日收盘后自动抓取并写入 <b>data/latest.json</b>：腾讯财经（指数实时与日K、沪深300市盈率）· 东方财富（全A逐股涨跌与成交额、国债指数、USDCNH、中美国债收益率）· 新浪财经（IF 主连、GC007）。<br>
-    本页是按公开内容复刻的研究工具，指标口径与原博主并不完全一致（TRIN 用当日全A涨跌额重算、DR007 用交易所 GC007 代理、10Y 国债方向用国债指数 20 日代理、ERP 阈值与期权 PCR 口径（中金所股指期权成交量比）为自定义），<b>不构成任何投资建议</b>。
+    口径来源：布鲁斯《交易系统 心得》三集——第一集（2026-12-09，环境层）、第二集（12-10，结构层，含年化基差率与估值位置）、第三集（12-11，波动层，含 PCR 量/仓双口径、极端日失效）。本页是按公开内容复刻的研究工具，指标与原博主并不完全一致（TRIN 用当日全A涨跌额重算、DR007 用交易所 GC007 代理、10Y 国债方向用国债指数 20 日代理、ERP 阈值、PCR 纳入仓口径并取 ±3% 为自定义），<b>不构成任何投资建议</b>。
   </div>
 </div>
 
@@ -522,9 +522,17 @@ const LS = 'bruce_dash_v1';
 const state = {
   snap: JSON.parse(JSON.stringify(SNAPSHOT)),
   manual: { pePct: null, spread: null, pcr: null, pcrPrev: null },
-  policy: 1.40,
+  policy: null,      // 覆盖值；null = 按交易日取下面分段表里的政策利率
   log: {}
 };
+/* 7 天逆回购（政策利率）历史分段：跨年比较必须先换基准，否则结论会反 */
+const POLICY_SEG = [['2025-05-08', 1.40], ['2024-09-27', 1.50], ['2023-08-15', 1.80]];
+function policyAt(tradeDate){
+  if(typeof state.policy === 'number') return state.policy;
+  if(!tradeDate) return POLICY_SEG[0][1];
+  for(const [from, v] of POLICY_SEG){ if(tradeDate >= from) return v; }
+  return POLICY_SEG[POLICY_SEG.length-1][1];
+}
 function load(){
   try{
     const raw = localStorage.getItem(LS);
@@ -549,6 +557,27 @@ function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove('on'), 2200);
 }
+/* IF 当月合约：交割日＝当月第三个周五；当日已过则顺延到下月 */
+function thirdFriday(y, mo){
+  const d = new Date(Date.UTC(y, mo-1, 1));
+  let n = 0;
+  while(true){
+    if(d.getUTCDay() === 5){ n++; if(n === 3) return d.toISOString().slice(0,10); }
+    d.setUTCDate(d.getUTCDate()+1);
+  }
+}
+function ifExpiry(dateStr){
+  if(!dateStr) return null;
+  let y = +dateStr.slice(0,4), mo = +dateStr.slice(5,7);
+  let e = thirdFriday(y, mo);
+  if(dateStr > e){ mo++; if(mo>12){ mo=1; y++; } e = thirdFriday(y, mo); }
+  return e;
+}
+function daysTo(d1, d2){
+  if(!d1 || !d2) return null;
+  return Math.round((Date.parse(d2+'T00:00:00Z') - Date.parse(d1+'T00:00:00Z'))/86400000);
+}
+
 function spark(arr, color, opt){
   if(!arr || arr.length<2) return '';
   opt = opt || {};
@@ -585,13 +614,19 @@ function compute(){
   const pe = (typeof s.pePct === 'number') ? s.pePct : m.pePct;
   const erp = (typeof s.erp === 'number') ? s.erp : null;
 
-  /* 期权 PCR：自动取中金所股指期权，手填可覆盖 */
-  const apAuto = (s.pcr && typeof s.pcr.vol === 'number') ? s.pcr.vol : null;
-  const apPrevAuto = (state.prevSnap && state.prevSnap.pcr && typeof state.prevSnap.pcr.vol === 'number')
-    ? state.prevSnap.pcr.vol
-    : ((s.pcrPrev && typeof s.pcrPrev.vol === 'number') ? s.pcrPrev.vol : null);
-  const pcrNow = (m.pcr !== null) ? m.pcr : apAuto;
-  const pcrPrevV = (m.pcrPrev !== null) ? m.pcrPrev : apPrevAuto;
+  /* 期权 PCR：量口径（成交量）与仓口径（持仓量），都取自中金所股指期权 */
+  const pcVol = (s.pcr && typeof s.pcr.vol === 'number') ? s.pcr.vol : null;
+  const pcOi  = (s.pcr && typeof s.pcr.oi === 'number') ? s.pcr.oi : null;
+  const prevOf = k => {
+    if(state.prevSnap && state.prevSnap.pcr && typeof state.prevSnap.pcr[k] === 'number') return state.prevSnap.pcr[k];
+    if(s.pcrPrev && typeof s.pcrPrev[k] === 'number') return s.pcrPrev[k];
+    return null;
+  };
+  const pcrNow = (m.pcr !== null) ? m.pcr : pcVol;        // 量口径当前值
+  const pcrPrevV = (m.pcrPrev !== null) ? m.pcrPrev : prevOf('vol');
+  const pcrOiNow = pcOi;                                   // 仓口径当前值
+  const pcrOiPrev = prevOf('oi');
+  const pcrOiChg = (pcrOiNow!==null && pcrOiPrev!==null && pcrOiPrev>0) ? (pcrOiNow-pcrOiPrev)/pcrOiPrev*100 : null;
 
   /* ---- 环境层：三组 ---- */
   const bondDown = s.bond ? s.bond.chg20 : 0;               // >0 表示国债指数涨、利率下行
@@ -606,10 +641,11 @@ function compute(){
   if(erp!==null || pe!==null || s.bond) g1.dir = (valDir+rateDir)>0?1:((valDir+rateDir)<0?-1:0);
 
   const g2 = { name:'银行间资金', dir:null, parts:[] };
-  const diff = gc===null?null:(gc-state.policy);
+  const pol = policyAt(s.tradeDate);
+  const diff = gc===null?null:(gc-pol);
   let g2d = 0;
   if(diff!==null) g2d = diff<=0?1:(diff<=0.10?0:-1);
-  g2.parts.push({t:'7天资金价格 vs 政策利率', v: gc===null?'待录':(num(gc,2)+'% / '+state.policy.toFixed(2)+'%'), d:g2d});
+  g2.parts.push({t:'7天资金价格 vs 政策利率', v: gc===null?'待录':(num(gc,2)+'% / '+pol.toFixed(2)+'%'), d:g2d});
   g2.dir = diff===null?null:g2d;
 
   const g3 = { name:'汇率与利差', dir:null, parts:[] };
@@ -632,39 +668,47 @@ function compute(){
 
   /* ---- 结构层：六项 ---- */
   const rows=[];
-  // 1 基差
+  const extreme = (b.upRatio>=0.95 || b.upRatio<=0.05);   // 全涨或全跌：TRIN、占比类指标失效
+  // 1 基差（简单 + 年化）
   const bp = s.if? s.if.basisPct : null;
-  rows.push({k:'股指期货基差', v: bp===null?'—':num(bp,2)+'%',
+  const exp = ifExpiry(s.tradeDate);
+  const dte = daysTo(s.tradeDate, exp);
+  const bpAnn = (bp!==null && dte && dte>0) ? bp * 365 / dte : null;
+  rows.push({k:'股指期货基差', v: bp===null?'—':num(bp,2)+'%'+(bpAnn!==null?'（年化 '+num(bpAnn,1)+'%）':''),
     d: bp===null?0:(bp<=-0.4?-1:(bp>=0.05?1:0)), na: bp===null,
-    note:'IF主连 − 沪深300。贴水扩大＝套保/对冲需求强，升水＝情绪偏暖。'});
+    note:'IF主连 − 沪深300，年化＝基差/现货×365/距交割天数（当日 '+ (dte!==null?dte+' 天':'—') +' 到期，交割日 '+ (exp||'—') +'）。贴水扩大＝套保/对冲需求强，升水＝情绪偏暖；临近交割年化会被放大，看趋势别看单日。判定仍用简单基差率。'});
   // 2 上涨家数占比
   rows.push({k:'上涨家数占比', v:(b.upRatio*100).toFixed(1)+'%',
-    d: b.upRatio>=0.6?1:(b.upRatio<=0.4?-1:0),
-    note:'指数涨不等于个股涨；只有少数权重拉指数时，这个数会很低。'});
+    d: extreme?0:(b.upRatio>=0.6?1:(b.upRatio<=0.4?-1:0)), na: extreme,
+    note: extreme ? '今日全涨或全跌，占比类指标没有区分度，按失效处理（不投票）。'
+                 : '指数涨不等于个股涨；只有少数权重拉指数时，这个数会很低。'});
   // 3 上涨成交额占比
   rows.push({k:'上涨成交额占比', v:(b.upAmtRatio*100).toFixed(1)+'%',
-    d: b.upAmtRatio>=0.55?1:(b.upAmtRatio<=0.45?-1:0),
-    note:'与上涨家数占比对比看量价是否背离：涨的家数多、成交额少，是资金在撤。'});
+    d: extreme?0:(b.upAmtRatio>=0.55?1:(b.upAmtRatio<=0.45?-1:0)), na: extreme,
+    note: extreme ? '全涨或全跌，涨跌额占比失真，按失效处理。'
+                 : '与上涨家数占比对比看量价是否背离：涨的家数多、成交额少，是资金在撤。'});
   // 4 TRIN
   rows.push({k:'阿姆氏指标 TRIN', v:num(b.trin,2),
-    d: b.trin<=0.85?1:(b.trin>=1.15?-1:0),
-    note:'(涨家数/跌家数) ÷ (涨额/跌额)。<0.85 上涨有量支撑，>1.15 说明下跌股占着成交额。'});
+    d: extreme?0:(b.trin<=0.85?1:(b.trin>=1.15?-1:0)), na: extreme,
+    note: extreme ? '全涨或全跌时 TRIN 分母趋近 0，数值不可用，按失效处理。'
+                 : '(涨家数/跌家数) ÷ (涨额/跌额)。<0.85 上涨有量支撑，>1.15 说明下跌股占着成交额。'});
   // 5 涨跌停比
   const zdr = b.dt>0 ? b.zt/b.dt : (b.zt>0?9.9:1);
   rows.push({k:'涨停 / 跌停家数', v: b.zt+' / '+b.dt,
     d: zdr>=3?1:(zdr<=1?-1:0),
     note:'短线的赚钱效应与恐慌度，极端值只看方向不看绝对值。'});
-  // 6 PCR
+  // 6 PCR（量 / 仓 双口径）
   let pcrD=0;
-  if(pcrNow!==null){
-    if(pcrPrevV!==null && pcrPrevV>0){
-      const ch=(pcrNow-pcrPrevV)/pcrPrevV;
-      pcrD = ch<-0.1?1:(ch>0.1?-1:0);
-    } else { pcrD = 0; }
+  if(pcrOiNow!==null && pcrOiChg!==null){
+    pcrD = pcrOiChg<-3?1:(pcrOiChg>3?-1:0);           // 仓口径变化 ≥3% 才算数
+  } else if(pcrNow!==null && pcrPrevV!==null && pcrPrevV>0){
+    const ch=(pcrNow-pcrPrevV)/pcrPrevV;
+    pcrD = ch<-0.1?1:(ch>0.1?-1:0);                    // 仓口径缺失时退回量口径
   }
-  rows.push({k:'期权 PCR', v: pcrNow===null?'—':num(pcrNow,2),
+  rows.push({k:'期权 PCR（量/仓）',
+    v: (pcrNow===null?'—':num(pcrNow,2)) + (pcrOiNow!==null?' / '+num(pcrOiNow,2):' / —'),
     d: pcrD, na: pcrNow===null,
-    note:'中金所股指期权（HO/IO/MO）认沽/认购成交量比，每日自动抓取。单看绝对值会误判（买 Put 也可能只是对冲），主要看两日间的变化。' });
+    note:'中金所股指期权认沽÷认购：量口径＝成交量比，仓口径＝持仓量比。量口径每天大起大落（对冲盘当天进出），仓口径慢、更能代表真实仓位，判定以仓口径为主（±3%），量口径作对照。' });
   const bearN = rows.filter(r=>r.d<0).length, bullN = rows.filter(r=>r.d>0).length;
   let strState, strTxt;
   if(bearN>=3){ strState='bear'; strTxt='偏空'; }
@@ -672,15 +716,19 @@ function compute(){
   else { strState='neu'; strTxt='不偏空'; }
 
   /* ---- 波动层：三票 ---- */
-  const v1 = (b.upRatio>=0.55 && b.trin<=1.0) ? 1 : ((b.upRatio<=0.45 || b.trin>=1.15) ? -1 : 0);
+  const v1 = extreme ? 0 : ((b.upRatio>=0.55 && b.trin<=1.0) ? 1 : ((b.upRatio<=0.45 || b.trin>=1.15) ? -1 : 0));
   const liangbi = s.indices[1] ? s.indices[1].liangbi : null;
   const v2 = liangbi===null?0:(liangbi>=1.0?1:(liangbi<=0.85?-1:0));
   let v3=0;
-  if(pcrNow!==null && pcrPrevV!==null && pcrPrevV>0){
+  if(pcrOiNow!==null && pcrOiChg!==null){
+    v3 = pcrOiChg<-3?1:(pcrOiChg>3?-1:0);              // 仓口径：±3% 才算变化
+  } else if(pcrNow!==null && pcrPrevV!==null && pcrPrevV>0){
     const ch=(pcrNow-pcrPrevV)/pcrPrevV;
-    v3 = ch<-0.05?1:(ch>0.05?-1:0);
+    v3 = ch<-0.05?1:(ch>0.05?-1:0);                    // 仓口径缺失时退回量口径
   }
-  const votes=[{k:'① 宽度（涨家占比＋TRIN）',v:v1},{k:'② 量比（沪深300/20日均额）',v:v2},{k:'③ 期权 PCR 变化',v:v3}];
+  const votes=[{k:'① 宽度（涨家占比＋TRIN）',v:v1,na:extreme},
+               {k:'② 量比（沪深300/20日均额）',v:v2},
+               {k:'③ 期权 PCR 变化（仓口径）',v:v3,na:(pcrOiNow!==null && pcrOiChg===null)}];
   const upV = votes.filter(x=>x.v===1).length, dnV = votes.filter(x=>x.v===-1).length;
   const avail = votes.filter(x=>x.v!==0 || (x.k.startsWith('③') && pcrNow!==null));
   let volState, volTxt;
@@ -723,7 +771,7 @@ function renderEnv(R){
   const [g1,g2,g3] = R.env.groups;
   const pline=(t,v,d)=>`<div class="pline"><span>${t}</span><span class="pv">${v}${d!==0?' '+dirTag(d):''}</span></div>`;
   const gtag=x=>x.dir===null?'<span class="tag x">待补</span>':(x.dir>0?'<span class="tag b">松</span>':(x.dir<0?'<span class="tag s">紧</span>':'<span class="tag n">平</span>'));
-  const polIn = pline('政策利率（7天 OMO）', state.policy.toFixed(2)+'%', 0);
+  const polIn = pline('政策利率（7天 OMO）', policyAt(state.snap.tradeDate).toFixed(2)+'%', 0);
   const yv = state.snap.yields || {};
   const g1d = g1.parts.map(p=>p.d);
 
@@ -738,8 +786,8 @@ function renderEnv(R){
     `<div class="row"><div class="lb">B 组 · 银行间资金 ${gtag(g2)}</div><div class="val"></div>
       ${pline('7天资金价格（GC007 代理）', state.snap.gc007?num(state.snap.gc007.value,2)+'%':'—', g2.dir===null?0:g2.dir)}
       ${polIn}
-      ${spark(state.snap.spark.gc,'#35d0c4',{fmt:v=>v.toFixed(2),to:state.snap.tradeDate||'',ref:state.policy})}
-      <div class="note">绿色为 GC007 近 20 个交易日走势，橙色虚线是政策利率（7 天 OMO，当前 ${state.policy.toFixed(2)}%）。拿它跟政策利率比：长期趴在上方＝银行体系缺钱、资金面偏紧，贴着或掉到下方＝相对宽松。原口径为 DR007（中国货币网每日公布）。</div></div>` +
+      ${spark(state.snap.spark.gc,'#35d0c4',{fmt:v=>v.toFixed(2),to:state.snap.tradeDate||'',ref:policyAt(state.snap.tradeDate)})}
+      <div class="note">绿色为 GC007 近 20 个交易日走势，橙色虚线是政策利率（7 天 OMO，当日基准 ${policyAt(state.snap.tradeDate).toFixed(2)}%）。拿它跟政策利率比：长期趴在上方＝银行体系缺钱、资金面偏紧，贴着或掉到下方＝相对宽松。原口径为 DR007（中国货币网每日公布），政策利率 2024-09 前 1.80%、2024-09 至 2025-05 为 1.50%、2025-05-08 起 1.40%，回看历史时按当日基准换算，避免拿错基准把结论看反。</div></div>` +
 
     `<div class="row"><div class="lb">C 组 · 汇率与利差 ${gtag(g3)}</div><div class="val"></div>
       ${pline('中美国债利差（自动）', g3.parts[0].v, g3.parts[0].d)}
@@ -768,15 +816,23 @@ function renderVol(R){
   const pc = state.snap.pcr;
   const pcPrev = state.prevSnap && state.prevSnap.pcr ? state.prevSnap.pcr.vol
                : (state.snap.pcrPrev ? state.snap.pcrPrev.vol : null);
+  const pcPrevOi = state.prevSnap && state.prevSnap.pcr && typeof state.prevSnap.pcr.oi==='number'
+                 ? state.prevSnap.pcr.oi
+                 : (state.snap.pcrPrev && typeof state.snap.pcrPrev.oi==='number' ? state.snap.pcrPrev.oi : null);
   const pcLive = (state.manual.pcr!==null) ? state.manual.pcr : ((pc && typeof pc.vol==='number') ? pc.vol : null);
   const pcRate = (pcLive!==null && typeof pcPrev==='number' && pcPrev>0)
     ? (pcLive-pcPrev)/pcPrev*100 : null;
-  const pcrIn = `<div class="row"><div class="lb">期权 PCR <em>自动</em></div>
-    <div class="val" style="font-size:13px">${pcLive===null?'<span class="tag x">待补</span>':num(pcLive,3)+(pcRate!==null?` <span style="color:var(--dim2);font-size:11px">较昨 ${(pcRate>0?'+':'')+pcRate.toFixed(1)}%</span>`:'')}</div>
-    <div class="note">中金所股指期权（HO/IO/MO）认沽/认购成交量比，随每日抓取自动更新${pc?'；当日 '+pc.vol+'（'+pc.date+'）':''}。读数越高说明买保护的人越多，市场越谨慎。</div></div>`;
+  const pcOi = (pc && typeof pc.oi==='number') ? pc.oi : null;
+  const pcOiRate = (pcOi!==null && typeof pcPrevOi==='number' && pcPrevOi>0)
+    ? (pcOi-pcPrevOi)/pcPrevOi*100 : null;
+  const chg = v => v===null ? '' : ` <span style="color:var(--dim2);font-size:11px">较昨 ${(v>0?'+':'')+v.toFixed(1)}%</span>`;
+  const pcrIn = `<div class="row"><div class="lb">期权 PCR <em>量 / 仓</em></div>
+    <div class="val" style="font-size:13px">${pcLive===null?'<span class="tag x">待补</span>':num(pcLive,3)+chg(pcRate)}　<span style="color:var(--dim)">/</span>　${pcOi===null?'—':num(pcOi,3)+chg(pcOiRate)}</div>
+    <div class="note">中金所股指期权（HO/IO/MO）认沽÷认购：量口径＝成交量比${pc?'，当日 '+pc.vol:''}；仓口径＝持仓量比${pc&&pc.oi?'，当日 '+pc.oi:''}。量口径受当日对冲盘进出影响、噪声大；仓口径反映真实仓位，第三集讲的正是这两个口径，本页判定以仓口径为准。</div></div>`;
   $('#volRows').innerHTML = R.vol.votes.map(v=>`
     <div class="row"><div class="lb">${v.k}</div>
-      <div class="val">${v.v===1?'<span class="tag b">多</span>':(v.v===-1?'<span class="tag s">空</span>':'<span class="tag x">弃权/中</span>')}</div>
+      <div class="val">${v.na?'<span class="tag x">失效</span>':(v.v===1?'<span class="tag b">多</span>':(v.v===-1?'<span class="tag s">空</span>':'<span class="tag x">弃权/中</span>'))}</div>
+      ${v.na?'<div class="note">今日全涨或全跌，该指标没有区分度，按失效处理不计票。</div>':''}
     </div>`).join('') + pcrIn +
     `<div class="row"><div class="lb">投票结果</div><div class="val" style="font-size:13px">多 ${R.vol.upV} · 空 ${R.vol.dnV}</div>
       <div class="note">规则：≥2 票看多且 0 票反对 → 波动层看多；≥2 票看空 → 看空；其余中性。</div></div>` +
@@ -1097,7 +1153,7 @@ $('#btnRefresh').addEventListener('click', refreshLive);
 $('#btnBreadth').addEventListener('click', recalcBreadth);
 $('#btnReset').addEventListener('click', ()=>{
   state.manual={pePct:null,spread:null,pcr:null,pcrPrev:null};
-  state.policy=1.40;
+  state.policy=null;
   try{ localStorage.setItem(LS, JSON.stringify({manual:state.manual, policy:state.policy, log:state.log})); }catch(e){}
   render(); toast('参数已重置为默认');
 });
